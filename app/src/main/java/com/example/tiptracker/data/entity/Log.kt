@@ -23,7 +23,9 @@ data class Log (
     @ColumnInfo(name = "place_id") val placeId: String? = null,
     @ColumnInfo(name = "latitude") val latitude: Double? = null,
     @ColumnInfo(name = "longitude") val longitude: Double? = null,
-    @ColumnInfo(name = "coordinates_fetched_at") val coordinatesFetchedAt: Long? = null // can be cached 30 days
+    @ColumnInfo(name = "coordinates_fetched_at") val coordinatesFetchedAt: Long? = null, // can be cached 30 days
+
+    @ColumnInfo(name = "elo") val elo: Double? = null
 )
 
 val Log.totalPerPerson: Double

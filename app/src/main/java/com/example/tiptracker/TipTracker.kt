@@ -7,7 +7,9 @@ import com.example.tiptracker.data.TipTrackerDatabase
 import com.example.tiptracker.data.dataStore
 import com.example.tiptracker.data.helper.ImageStorageHelper
 import com.example.tiptracker.data.helper.LocationProvider
+import com.example.tiptracker.data.model.Elo
 import com.example.tiptracker.data.repository.ConnectivityRepository
+import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogImageRepository
 import com.example.tiptracker.data.repository.LogRepository
 import com.example.tiptracker.data.repository.PlacesRepository
@@ -36,6 +38,7 @@ val appModule = module {
     single { DatabaseProvider.getDatabase(androidContext()) }
     single { get<TipTrackerDatabase>().logDao() }
     single { get<TipTrackerDatabase>().logImageDao() }
+    single { get<TipTrackerDatabase>().comparisonDao() }
 
     // Datastore
     single { androidContext().dataStore }
@@ -43,9 +46,11 @@ val appModule = module {
     // Helpers
     single { ImageStorageHelper(androidContext()) }
     single { LocationProvider(androidContext()) }
+    single { Elo() }
 
     // Repository
-    single { LogRepository(get(), get()) }
+    single { LogRepository(get(), get(), get()) }
+    single { EloRepository(get(), get(), get()) }
     single { SettingsRepository(get()) }
     single { PlacesRepository(androidContext()) }
     single { LogImageRepository(get(), get()) }
@@ -89,6 +94,15 @@ class TipTracker : Application() {
                 GlobalContext.get().get<LogRepository>().clearExpiredCoordinates()
             } catch (e: Exception) {
                 android.util.Log.e("TipTracker", "Couldn't clear expired coordinates", e)
+            }
+        }
+
+        // Gives logs saved before Elo existed their starting Elo (only does work the first time)
+        appScope.launch {
+            try {
+                GlobalContext.get().get<EloRepository>().seedUnseededLogs()
+            } catch (e: Exception) {
+                android.util.Log.e("TipTracker", "Couldn't seed Elo", e)
             }
         }
     }

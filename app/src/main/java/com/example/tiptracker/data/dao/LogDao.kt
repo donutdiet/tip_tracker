@@ -6,6 +6,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import com.example.tiptracker.data.entity.Log
+import com.example.tiptracker.data.model.Elo
 import com.example.tiptracker.data.model.LogStats
 import com.example.tiptracker.data.model.PlacedVisit
 import com.example.tiptracker.data.model.RatingCount
@@ -82,6 +83,54 @@ interface LogDao {
         updateLog(log)
         renamePlace(checkNotNull(log.placeId), log.restaurantName)
         shareCoordinates(log)
+    }
+
+    // Elo seeding: a log's starting Elo comes from where its rating stands among all ratings
+    @Query("SELECT rating FROM log WHERE id != :excludeId")
+    suspend fun getRatingsExcept(excludeId: Int): List<Double>
+
+    @Query("SELECT * FROM log WHERE id = :id")
+    suspend fun findLog(id: Int): Log?
+
+    @Query("SELECT * FROM log WHERE elo IS NULL")
+    suspend fun getUnseededLogs(): List<Log>
+
+    @Query("UPDATE log SET elo = :elo WHERE id = :id")
+    suspend fun setElo(id: Int, elo: Double)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM comparison WHERE log_a_id = :logId OR log_b_id = :logId)")
+    suspend fun hasComparisons(logId: Int): Boolean
+
+    // Saves a new log, seeded, naming its place if it's linked to one
+    @Transaction
+    suspend fun insertSeededLog(log: Log, elo: Elo): Long {
+        val seeded = log.copy(elo = elo.seed(log.rating, getRatingsExcept(excludeId = -1) + log.rating))
+        return if (seeded.placeId != null) insertLogNamingPlace(seeded) else insertLog(seeded)
+    }
+
+    // Saves an edited log, keeping its Elo (forms don't carry it). A log that hasn't been compared
+    // yet is re-seeded if its rating changed; after its first comparison the two are independent.
+    @Transaction
+    suspend fun updateKeepingElo(log: Log, elo: Elo) {
+        val stored = findLog(log.id)
+        val kept = when {
+            stored == null -> log
+            stored.elo != null && (stored.rating == log.rating || hasComparisons(log.id)) ->
+                log.copy(elo = stored.elo)
+            else -> log.copy(elo = elo.seed(log.rating, getRatingsExcept(log.id) + log.rating))
+        }
+        if (kept.placeId != null) updateLogNamingPlace(kept) else updateLog(kept)
+    }
+
+    // Seeds every log without an Elo (all of them, the first time the app runs with Elo) from
+    // all ratings at once, so logs with the same rating start tied. Returns how many it seeded.
+    @Transaction
+    suspend fun seedUnseededLogs(elo: Elo): Int {
+        val unseeded = getUnseededLogs()
+        if (unseeded.isEmpty()) return 0
+        val ratings = getRatingsExcept(excludeId = -1)
+        unseeded.forEach { setElo(it.id, elo.seed(it.rating, ratings)) }
+        return unseeded.size
     }
 
     // A log saved with a fresh lookup of its place's coordinates gives them to the place's logs
