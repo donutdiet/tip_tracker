@@ -14,6 +14,7 @@ import com.example.tiptracker.data.repository.LogImageRepository
 import com.example.tiptracker.data.repository.LogRepository
 import com.example.tiptracker.data.repository.PlacesRepository
 import com.example.tiptracker.data.repository.SettingsRepository
+import com.example.tiptracker.ui.features.matchup.MatchupViewModel
 import com.example.tiptracker.ui.features.editlog.EditLogViewModel
 import com.example.tiptracker.ui.features.settings.SettingsViewModel
 import com.example.tiptracker.ui.features.logdetail.LogDetailViewModel
@@ -38,7 +39,7 @@ val appModule = module {
     single { DatabaseProvider.getDatabase(androidContext()) }
     single { get<TipTrackerDatabase>().logDao() }
     single { get<TipTrackerDatabase>().logImageDao() }
-    single { get<TipTrackerDatabase>().comparisonDao() }
+    single { get<TipTrackerDatabase>().matchupDao() }
 
     // Datastore
     single { androidContext().dataStore }
@@ -64,7 +65,8 @@ val appModule = module {
     viewModel { HomeViewModel(get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get()) }
     viewModel { LogsViewModel(get()) }
-    viewModel { (logId: Int) -> LogDetailViewModel(logId, get(), get(), get()) }
+    viewModel { (logId: Int) -> LogDetailViewModel(logId, get(), get(), get(), get()) }
+    viewModel { (logId: Int) -> MatchupViewModel(logId, get(), get(), get(), get()) }
     viewModel { (logId: Int) -> EditLogViewModel(logId, get(), get(), get(), get()) }
     viewModel { ProfileViewModel(get()) }
     viewModel { (logId: Int) -> LogImageManagerViewModel(logId, get()) }

@@ -1,0 +1,163 @@
+package com.example.tiptracker.ui.features.matchup
+
+import com.example.tiptracker.data.entity.Matchup
+import com.example.tiptracker.data.entity.MatchupSource
+import com.example.tiptracker.data.entity.Log
+import com.example.tiptracker.data.model.MatchupOutcome
+import com.example.tiptracker.data.model.Elo
+import com.example.tiptracker.data.repository.EloRepository
+import com.example.tiptracker.data.repository.LogImageRepository
+import com.example.tiptracker.data.repository.LogRepository
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import kotlin.random.Random
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MatchupViewModelTest {
+
+    private val dispatcher = StandardTestDispatcher()
+    private val elo = Elo()
+
+    private fun log(id: Int, elo: Double = 1500.0) = Log(
+        id = id, bill = 10.0, tipPercent = 20.0, total = 12.0, partySize = 1,
+        restaurantName = "Log $id", review = "", rating = 7.0, date = "2026-11-01", elo = elo
+    )
+
+    private val subject = log(1)
+    private val opponents = listOf(log(2), log(3), log(4))
+
+    private val logRepository = mockk<LogRepository> {
+        every { getLogById(any()) } answers {
+            val id = firstArg<Int>()
+            flowOf((listOf(subject) + opponents).find { it.id == id })
+        }
+    }
+    private val imageRepository = mockk<LogImageRepository> {
+        every { getImages(any()) } returns flowOf(emptyList())
+    }
+    private val eloRepository = mockk<EloRepository> {
+        coEvery { seedUnseededLogs() } returns 0
+        coEvery { opponentsOnCooldown(any()) } returns emptySet()
+        every { pairCooldownDays } returns 30
+        every { minLogsToCompare } returns 3
+        coEvery { recordMatchup(any(), any(), any(), any()) } answers {
+            Matchup(
+                logAId = firstArg(), logBId = secondArg(), outcome = thirdArg(),
+                eloABefore = 1500.0, eloBBefore = 1500.0, changeA = 24.0, changeB = -24.0,
+                source = arg(3), createdAt = 0L
+            )
+        }
+    }
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun opponentsInOrder(vararg logs: Log?) {
+        coEvery { eloRepository.pickOpponent(1, any(), any()) } returnsMany logs.toList()
+    }
+
+    private fun viewModel(seed: Int) =
+        MatchupViewModel(1, logRepository, imageRepository, eloRepository, elo, Random(seed))
+
+    @Test
+    fun `tapping the ranked log's card is a win for it, wherever it's shown`() = runTest(dispatcher) {
+        // Different seeds put the ranked log on top or at the bottom
+        repeat(6) { seed ->
+            opponentsInOrder(opponents[0], null)
+            val vm = viewModel(seed)
+            runCurrent()
+            val state = vm.uiState.value
+            val pick = if (state.top?.id == 1) MatchupPick.TOP else MatchupPick.BOTTOM
+
+            vm.onAction(MatchupAction.Pick(pick))
+            runCurrent()
+
+            coVerify { eloRepository.recordMatchup(1, 2, MatchupOutcome.A_WINS, MatchupSource.CALIBRATION) }
+        }
+    }
+
+    @Test
+    fun `tapping the other card is a loss, and too close to call is a draw`() = runTest(dispatcher) {
+        opponentsInOrder(opponents[0], opponents[1], null)
+        val vm = viewModel(seed = 3)
+        runCurrent()
+        val other = if (vm.uiState.value.top?.id == 1) MatchupPick.BOTTOM else MatchupPick.TOP
+        vm.onAction(MatchupAction.Pick(other))
+        advanceUntilIdle()
+        coVerify { eloRepository.recordMatchup(1, 2, MatchupOutcome.B_WINS, MatchupSource.CALIBRATION) }
+
+        vm.onAction(MatchupAction.Pick(MatchupPick.DRAW))
+        advanceUntilIdle()
+        coVerify { eloRepository.recordMatchup(1, 3, MatchupOutcome.DRAW, MatchupSource.CALIBRATION) }
+    }
+
+    @Test
+    fun `shows each side's new score, then the next pair, then a summary`() = runTest(dispatcher) {
+        opponentsInOrder(*opponents.toTypedArray())
+        val vm = viewModel(seed = 1)
+        runCurrent()
+        assertEquals(1, vm.uiState.value.round)
+        assertEquals(3, vm.uiState.value.rounds)
+
+        vm.onAction(MatchupAction.Pick(MatchupPick.DRAW))
+        runCurrent()
+        val result = checkNotNull(vm.uiState.value.result)
+        // One side up, the other down (by different amounts: the score curve isn't a straight line)
+        assertTrue(result.topChange * result.bottomChange < 0)
+
+        advanceUntilIdle()
+        assertEquals(2, vm.uiState.value.round)
+        vm.onAction(MatchupAction.Pick(MatchupPick.TOP))
+        advanceUntilIdle()
+        vm.onAction(MatchupAction.Pick(MatchupPick.TOP))
+        advanceUntilIdle()
+
+        val summary = checkNotNull(vm.uiState.value.summary)
+        assertEquals(
+            listOf(MatchupOutcome.DRAW),
+            summary.recaps.take(1).map { it.outcome }
+        )
+        assertEquals(3, summary.recaps.size)
+        // Three rounds asked at most
+        coVerify(exactly = 3) { eloRepository.pickOpponent(1, any(), any()) }
+    }
+
+    @Test
+    fun `with no one to compare with, says so instead of starting`() = runTest(dispatcher) {
+        opponentsInOrder(null)
+        val vm = viewModel(seed = 0)
+        advanceUntilIdle()
+        assertEquals(NoOpponents.TooFewLogs(3), vm.uiState.value.noOpponents)
+        coVerify(exactly = 0) { eloRepository.recordMatchup(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a second tap while saving is ignored`() = runTest(dispatcher) {
+        opponentsInOrder(opponents[0], null)
+        val vm = viewModel(seed = 2)
+        runCurrent()
+        vm.onAction(MatchupAction.Pick(MatchupPick.TOP))
+        vm.onAction(MatchupAction.Pick(MatchupPick.BOTTOM))
+        advanceUntilIdle()
+        coVerify(exactly = 1) { eloRepository.recordMatchup(any(), any(), any(), any()) }
+    }
+}

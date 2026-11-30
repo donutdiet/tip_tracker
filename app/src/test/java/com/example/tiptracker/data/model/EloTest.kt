@@ -55,30 +55,30 @@ class EloTest {
 
     @Test
     fun `an upset moves logs more than an expected result`() {
-        val expected = elo.compare(1700.0, 10, 1300.0, 10, ComparisonOutcome.A_WINS)
-        val upset = elo.compare(1700.0, 10, 1300.0, 10, ComparisonOutcome.B_WINS)
+        val expected = elo.compare(1700.0, 10, 1300.0, 10, MatchupOutcome.A_WINS)
+        val upset = elo.compare(1700.0, 10, 1300.0, 10, MatchupOutcome.B_WINS)
         assertTrue(expected.a > 0 && expected.a < 3)
         assertTrue(upset.b > 20)
     }
 
     @Test
     fun `with equal K, what one side gains the other loses`() {
-        val change = elo.compare(1600.0, 10, 1450.0, 10, ComparisonOutcome.B_WINS)
+        val change = elo.compare(1600.0, 10, 1450.0, 10, MatchupOutcome.B_WINS)
         assertEquals(0.0, change.a + change.b, 1e-9)
     }
 
     @Test
     fun `draws pull logs together and leave equal ones alone`() {
-        val draw = elo.compare(1600.0, 10, 1400.0, 10, ComparisonOutcome.DRAW)
+        val draw = elo.compare(1600.0, 10, 1400.0, 10, MatchupOutcome.DRAW)
         assertTrue(draw.a < 0 && draw.b > 0)
-        val equal = elo.compare(1500.0, 10, 1500.0, 10, ComparisonOutcome.DRAW)
+        val equal = elo.compare(1500.0, 10, 1500.0, 10, MatchupOutcome.DRAW)
         assertEquals(0.0, equal.a, 1e-9)
         assertEquals(0.0, equal.b, 1e-9)
     }
 
     @Test
     fun `new logs move more than settled ones`() {
-        val change = elo.compare(1500.0, 0, 1500.0, 20, ComparisonOutcome.A_WINS)
+        val change = elo.compare(1500.0, 0, 1500.0, 20, MatchupOutcome.A_WINS)
         assertEquals(24.0, change.a, 1e-9)
         assertEquals(-12.0, change.b, 1e-9)
     }

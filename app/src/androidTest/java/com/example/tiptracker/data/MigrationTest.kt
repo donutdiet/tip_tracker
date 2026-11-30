@@ -144,7 +144,7 @@ class MigrationTest {
     }
 
     @Test
-    fun migrate6To7_leavesLogsUnseededAndAddsComparisons() {
+    fun migrate6To7_leavesLogsUnseededAndAddsMatchups() {
         helper.createDatabase(TEST_DB, 6).apply {
             execSQL(
                 "INSERT INTO log (id, bill, tip_percent, total, party_size, restaurant_name, " +
@@ -157,17 +157,19 @@ class MigrationTest {
 
         val db = helper.runMigrationsAndValidate(TEST_DB, 7, true)
 
-        db.query("SELECT elo FROM log WHERE id = 1").use { cursor ->
+        db.query("SELECT elo, created_at FROM log WHERE id = 1").use { cursor ->
             assertTrue(cursor.moveToFirst())
             // Seeded in Kotlin on first launch, not by the migration
             assertTrue(cursor.isNull(0))
+            // Saved before this was recorded: its visit's date, 2026-03-21 at midnight UTC
+            assertEquals(1_774_051_200_000L, cursor.getLong(1))
         }
         db.execSQL(
-            "INSERT INTO comparison (log_a_id, log_b_id, outcome, elo_a_before, elo_b_before, " +
+            "INSERT INTO matchup (log_a_id, log_b_id, outcome, elo_a_before, elo_b_before, " +
                     "change_a, change_b, source, created_at) VALUES " +
                     "(1, 2, 'A_WINS', 1500.0, 1500.0, 24.0, -24.0, 'CALIBRATION', 0)"
         )
-        db.query("SELECT outcome, source FROM comparison").use { cursor ->
+        db.query("SELECT outcome, source FROM matchup").use { cursor ->
             assertTrue(cursor.moveToFirst())
             assertEquals("A_WINS", cursor.getString(0))
             assertEquals("CALIBRATION", cursor.getString(1))

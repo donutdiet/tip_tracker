@@ -19,6 +19,7 @@ data class Log (
     @ColumnInfo(name = "review") val review: String,
     @ColumnInfo(name = "rating") val rating: Double, // 0-10, 1 decimal
     @ColumnInfo(name = "date") val date: String, // yyyy-mm-dd
+    @ColumnInfo(name = "created_at", defaultValue = "0") val createdAt: Long = System.currentTimeMillis(),
 
     @ColumnInfo(name = "place_id") val placeId: String? = null,
     @ColumnInfo(name = "latitude") val latitude: Double? = null,

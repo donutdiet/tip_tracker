@@ -4,17 +4,18 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
-import com.example.tiptracker.data.entity.Comparison
-import com.example.tiptracker.data.entity.ComparisonSource
+import com.example.tiptracker.data.entity.Matchup
+import com.example.tiptracker.data.entity.MatchupSource
 import com.example.tiptracker.data.entity.Log
-import com.example.tiptracker.data.model.ComparisonOutcome
+import com.example.tiptracker.data.model.MatchupOutcome
 import com.example.tiptracker.data.model.Elo
+import com.example.tiptracker.data.model.EloRecord
 import kotlinx.coroutines.flow.Flow
 
 @Dao
-interface ComparisonDao {
+interface MatchupDao {
     @Insert
-    suspend fun insert(comparison: Comparison): Long
+    suspend fun insert(matchup: Matchup): Long
 
     @Query("SELECT * FROM log WHERE id = :id")
     suspend fun findLog(id: Int): Log?
@@ -22,34 +23,44 @@ interface ComparisonDao {
     @Query("UPDATE log SET elo = elo + :change WHERE id = :id")
     suspend fun applyChange(id: Int, change: Double)
 
-    /** How many comparisons [logId] has been in, including against logs since deleted. */
-    @Query("SELECT COUNT(*) FROM comparison WHERE log_a_id = :logId OR log_b_id = :logId")
+    /** How many matchups [logId] has been in, including against logs since deleted. */
+    @Query("SELECT COUNT(*) FROM matchup WHERE log_a_id = :logId OR log_b_id = :logId")
     suspend fun countFor(logId: Int): Int
 
-    /** A log's comparisons, newest first. */
-    @Query("SELECT * FROM comparison WHERE log_a_id = :logId OR log_b_id = :logId ORDER BY created_at DESC, id DESC")
-    fun observeForLog(logId: Int): Flow<List<Comparison>>
+    /** [logId]'s wins, losses and draws; the matchup stores which side won. */
+    @Query("""
+        SELECT
+            TOTAL((log_a_id = :logId AND outcome = 'A_WINS') OR (log_b_id = :logId AND outcome = 'B_WINS')) AS wins,
+            TOTAL((log_a_id = :logId AND outcome = 'B_WINS') OR (log_b_id = :logId AND outcome = 'A_WINS')) AS losses,
+            TOTAL(outcome = 'DRAW') AS draws
+        FROM matchup WHERE log_a_id = :logId OR log_b_id = :logId
+    """)
+    fun observeRecord(logId: Int): Flow<EloRecord>
+
+    /** A log's matchups, newest first. */
+    @Query("SELECT * FROM matchup WHERE log_a_id = :logId OR log_b_id = :logId ORDER BY created_at DESC, id DESC")
+    fun observeForLog(logId: Int): Flow<List<Matchup>>
 
     /** The logs [logId] has been compared with since [since] (epoch millis), for the pair cooldown. */
     @Query("""
-        SELECT CASE WHEN log_a_id = :logId THEN log_b_id ELSE log_a_id END FROM comparison
+        SELECT CASE WHEN log_a_id = :logId THEN log_b_id ELSE log_a_id END FROM matchup
         WHERE (log_a_id = :logId OR log_b_id = :logId) AND created_at >= :since
     """)
     suspend fun opponentsSince(logId: Int, since: Long): List<Int>
 
     /**
-     * Compares two seeded logs: both logs' Elo changes and the comparison is recorded, all or
-     * nothing. Returns the recorded comparison.
+     * Compares two seeded logs: both logs' Elo changes and the matchup is recorded, all or
+     * nothing. Returns the recorded matchup.
      */
     @Transaction
-    suspend fun recordComparison(
+    suspend fun recordMatchup(
         logAId: Int,
         logBId: Int,
-        outcome: ComparisonOutcome,
-        source: ComparisonSource,
+        outcome: MatchupOutcome,
+        source: MatchupSource,
         elo: Elo,
         now: Long
-    ): Comparison {
+    ): Matchup {
         require(logAId != logBId) { "A log can't be compared with itself" }
         val a = checkNotNull(findLog(logAId)) { "No log $logAId" }
         val b = checkNotNull(findLog(logBId)) { "No log $logBId" }
@@ -59,7 +70,7 @@ interface ComparisonDao {
         val change = elo.compare(eloA, countFor(logAId), eloB, countFor(logBId), outcome)
         applyChange(logAId, change.a)
         applyChange(logBId, change.b)
-        val comparison = Comparison(
+        val matchup = Matchup(
             logAId = logAId,
             logBId = logBId,
             outcome = outcome,
@@ -70,6 +81,6 @@ interface ComparisonDao {
             source = source,
             createdAt = now
         )
-        return comparison.copy(id = insert(comparison).toInt())
+        return matchup.copy(id = insert(matchup).toInt())
     }
 }

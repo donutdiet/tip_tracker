@@ -6,10 +6,8 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-/** The result of a comparison between two logs, A and B. Stored by name: never rename. */
-enum class ComparisonOutcome { A_WINS, B_WINS, DRAW }
+enum class MatchupOutcome { A_WINS, B_WINS, DRAW }
 
-/** How much each side's Elo changes in a comparison. */
 data class EloChange(val a: Double, val b: Double)
 
 /**
@@ -17,24 +15,26 @@ data class EloChange(val a: Double, val b: Double)
  * the simulation passes others to compare them.
  */
 data class EloConfig(
-    // Where an average log starts
     val baseElo: Double = 1500.0,
     // How far apart seeds spread: a log at a normal score of 1 (about the 84th percentile of the
     // user's ratings) starts this far above average
     val seedSpread: Double = 350.0,
-    // How much a log moves per comparison: more while it's new and its score is a guess
+    // How much a log moves per matchup: more while it's new and its score is a guess
     val provisionalK: Double = 48.0,
     val normalK: Double = 24.0,
-    val provisionalComparisons: Int = 5,
+    val provisionalMatchups: Int = 5,
     // Below this many ratings, seeds lean on a typical user's ratings rather than the user's own
     val minRatingsForPercentile: Int = 10,
-    // Weekly comparisons on demand: one per this many logs, within the bounds below
+    // Weekly matchups on demand: one per this many logs, within the bounds below
     val logsPerCredit: Int = 5,
     val minWeeklyCredits: Int = 3,
     val maxWeeklyCredits: Int = 20,
-    // The same two logs aren't compared again within this long: the answer wouldn't change, and
-    // repeating it would inflate the gap
-    val pairCooldownDays: Int = 90,
+    // The same two logs aren't compared again within this long
+    val pairCooldownDays: Int = 30,
+    // Calibration compares a log with up to this many others
+    val calibrationMatchups: Int = 3,
+    // Comparing needs at least this many other logs to pick opponents from
+    val minOtherLogsToCompare: Int = 2,
     // The score users see: an S-curve on the Elo that approaches but never reaches the ceiling.
     // The midpoint is the Elo that scores half the ceiling, and the spread is how gradually
     // scores rise: an average log (1500) scores about 2,500, the top 10% about 6,000, and 9,000+
@@ -44,11 +44,6 @@ data class EloConfig(
     val scoreSpread: Double = 701.0
 )
 
-/**
- * Elo maths for logs: seeding a log from its 0–10 rating, updating two logs after a comparison,
- * choosing opponents, and the weekly allowance of comparisons. Pure, so it's easy to test and
- * simulate; storage and screens are elsewhere.
- */
 class Elo(val config: EloConfig = EloConfig()) {
 
     /**
@@ -69,27 +64,27 @@ class Elo(val config: EloConfig = EloConfig()) {
     fun expectedScore(elo: Double, opponentElo: Double): Double =
         1 / (1 + 10.0.pow((opponentElo - elo) / 400))
 
-    /** How much a log that has been in [comparisonCount] comparisons moves in its next one. */
-    fun kFactor(comparisonCount: Int): Double =
-        if (comparisonCount < config.provisionalComparisons) config.provisionalK else config.normalK
+    /** How much a log that has been in [matchupCount] matchups moves in its next one. */
+    fun kFactor(matchupCount: Int): Double =
+        if (matchupCount < config.provisionalMatchups) config.provisionalK else config.normalK
 
-    /** The change to each log's Elo after a comparison; each side uses its own K. */
+    /** The change to each log's Elo after a matchup; each side uses its own K. */
     fun compare(
         eloA: Double,
-        comparisonsA: Int,
+        matchupsA: Int,
         eloB: Double,
-        comparisonsB: Int,
-        outcome: ComparisonOutcome
+        matchupsB: Int,
+        outcome: MatchupOutcome
     ): EloChange {
         val scoreA = when (outcome) {
-            ComparisonOutcome.A_WINS -> 1.0
-            ComparisonOutcome.B_WINS -> 0.0
-            ComparisonOutcome.DRAW -> 0.5
+            MatchupOutcome.A_WINS -> 1.0
+            MatchupOutcome.B_WINS -> 0.0
+            MatchupOutcome.DRAW -> 0.5
         }
         val expectedA = expectedScore(eloA, eloB)
         return EloChange(
-            a = kFactor(comparisonsA) * (scoreA - expectedA),
-            b = kFactor(comparisonsB) * ((1 - scoreA) - (1 - expectedA))
+            a = kFactor(matchupsA) * (scoreA - expectedA),
+            b = kFactor(matchupsB) * ((1 - scoreA) - (1 - expectedA))
         )
     }
 
@@ -121,7 +116,7 @@ class Elo(val config: EloConfig = EloConfig()) {
         // Rounded down, so it never shows the ceiling itself
         (config.scoreCeiling / (1 + 10.0.pow((config.scoreMidpointElo - elo) / config.scoreSpread))).toInt()
 
-    /** Comparisons on demand per week, for a user with [logCount] logs. */
+    /** Matchups on demand per week, for a user with [logCount] logs. */
     fun weeklyCredits(logCount: Int): Int =
         (logCount / config.logsPerCredit).coerceIn(config.minWeeklyCredits, config.maxWeeklyCredits)
 
@@ -129,7 +124,7 @@ class Elo(val config: EloConfig = EloConfig()) {
     private fun typicalZ(rating: Double) = (rating - TYPICAL_MEAN_RATING) / TYPICAL_RATING_SD
 
     private companion object {
-        // Beyond this, seeds are guesses about extremes; comparisons can take a log further
+        // Beyond this, seeds are guesses about extremes; matchups can take a log further
         const val MAX_SEED_Z = 2.5
         const val TYPICAL_MEAN_RATING = 7.0
         const val TYPICAL_RATING_SD = 1.5

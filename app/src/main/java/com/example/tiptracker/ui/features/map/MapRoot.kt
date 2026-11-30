@@ -56,7 +56,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -89,7 +88,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -101,6 +99,7 @@ import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.data.model.MapPlace
 import com.example.tiptracker.ui.theme.titleMediumMono
 import com.example.tiptracker.utils.formatCurrency
+import com.example.tiptracker.utils.currentLocale
 import com.example.tiptracker.utils.formatDateNumeric
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMapOptions
@@ -868,11 +867,6 @@ private fun PlaceStat(@DrawableRes icon: Int, text: String, description: String)
 // 2.5, or 2 rather than 2.0
 private fun formatAverage(value: Double, locale: Locale): String =
     if (value % 1.0 == 0.0) value.toInt().toString() else String.format(locale, "%.1f", value)
-
-// The app's locale, read so that composables update when it changes
-@Composable
-@ReadOnlyComposable
-private fun currentLocale(): Locale = LocalConfiguration.current.locales[0]
 
 @Composable
 private fun VisitStat(@DrawableRes icon: Int, text: String) {

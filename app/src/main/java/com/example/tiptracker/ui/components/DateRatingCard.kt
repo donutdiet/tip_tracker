@@ -181,7 +181,7 @@ private fun RatingRow(rating: Double, onRatingChange: (Double) -> Unit) {
 }
 
 @Composable
-private fun FieldLabel(text: String, modifier: Modifier = Modifier) {
+fun FieldLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,

@@ -95,29 +95,50 @@ interface LogDao {
     @Query("SELECT * FROM log WHERE elo IS NULL")
     suspend fun getUnseededLogs(): List<Log>
 
+    // Opponents for matchups
+    @Query("SELECT * FROM log WHERE elo IS NOT NULL")
+    suspend fun getSeededLogs(): List<Log>
+
+    @Query("SELECT COUNT(*) FROM log")
+    fun observeLogCount(): Flow<Int>
+
+    // A log's place among all logs with an Elo, highest first (1 = top), and how many there are
+    @Query("SELECT COUNT(*) + 1 FROM log WHERE elo > (SELECT elo FROM log WHERE id = :logId)")
+    fun observeEloRank(logId: Int): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM log WHERE elo IS NOT NULL")
+    fun observeSeededCount(): Flow<Int>
+
     @Query("UPDATE log SET elo = :elo WHERE id = :id")
     suspend fun setElo(id: Int, elo: Double)
 
-    @Query("SELECT EXISTS(SELECT 1 FROM comparison WHERE log_a_id = :logId OR log_b_id = :logId)")
-    suspend fun hasComparisons(logId: Int): Boolean
+    @Query("SELECT EXISTS(SELECT 1 FROM matchup WHERE log_a_id = :logId OR log_b_id = :logId)")
+    suspend fun hasMatchups(logId: Int): Boolean
 
-    // Saves a new log, seeded, naming its place if it's linked to one
+    // Saves a new log, seeded and stamped with when it was saved, naming its place if it's linked to one
     @Transaction
-    suspend fun insertSeededLog(log: Log, elo: Elo): Long {
-        val seeded = log.copy(elo = elo.seed(log.rating, getRatingsExcept(excludeId = -1) + log.rating))
+    suspend fun insertSeededLog(log: Log, elo: Elo, now: Long = System.currentTimeMillis()): Long {
+        val seeded = log.copy(
+            elo = elo.seed(log.rating, getRatingsExcept(excludeId = -1) + log.rating),
+            createdAt = now
+        )
         return if (seeded.placeId != null) insertLogNamingPlace(seeded) else insertLog(seeded)
     }
 
-    // Saves an edited log, keeping its Elo (forms don't carry it). A log that hasn't been compared
-    // yet is re-seeded if its rating changed; after its first comparison the two are independent.
+    // Saves an edited log, keeping its Elo and when it was saved (forms don't carry them). A log that
+    // hasn't been compared yet is re-seeded if its rating changed; after its first matchup the two
+    // are independent.
     @Transaction
     suspend fun updateKeepingElo(log: Log, elo: Elo) {
         val stored = findLog(log.id)
         val kept = when {
             stored == null -> log
-            stored.elo != null && (stored.rating == log.rating || hasComparisons(log.id)) ->
-                log.copy(elo = stored.elo)
-            else -> log.copy(elo = elo.seed(log.rating, getRatingsExcept(log.id) + log.rating))
+            stored.elo != null && (stored.rating == log.rating || hasMatchups(log.id)) ->
+                log.copy(elo = stored.elo, createdAt = stored.createdAt)
+            else -> log.copy(
+                elo = elo.seed(log.rating, getRatingsExcept(log.id) + log.rating),
+                createdAt = stored.createdAt
+            )
         }
         if (kept.placeId != null) updateLogNamingPlace(kept) else updateLog(kept)
     }

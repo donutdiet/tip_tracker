@@ -3,12 +3,13 @@ package com.example.tiptracker.data
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.example.tiptracker.data.dao.ComparisonDao
+import com.example.tiptracker.data.dao.MatchupDao
 import com.example.tiptracker.data.dao.LogDao
-import com.example.tiptracker.data.entity.ComparisonSource
+import com.example.tiptracker.data.entity.MatchupSource
 import com.example.tiptracker.data.entity.Log
-import com.example.tiptracker.data.model.ComparisonOutcome
+import com.example.tiptracker.data.model.MatchupOutcome
 import com.example.tiptracker.data.model.Elo
+import com.example.tiptracker.data.model.EloRecord
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -22,7 +23,7 @@ import org.junit.runner.RunWith
 
 /**
  * Elo storage against a real (in-memory) database: seeding on save and on first launch, keeping
- * Elo through edits, and recording comparisons.
+ * Elo through edits, and recording matchups.
  * Instrumented: needs a device or emulator.
  */
 @RunWith(AndroidJUnit4::class)
@@ -30,7 +31,7 @@ class EloDataTest {
 
     private lateinit var database: TipTrackerDatabase
     private lateinit var logDao: LogDao
-    private lateinit var comparisonDao: ComparisonDao
+    private lateinit var matchupDao: MatchupDao
     private val elo = Elo()
 
     @Before
@@ -40,7 +41,7 @@ class EloDataTest {
             TipTrackerDatabase::class.java
         ).build()
         logDao = database.logDao()
-        comparisonDao = database.comparisonDao()
+        matchupDao = database.matchupDao()
     }
 
     @After
@@ -71,27 +72,29 @@ class EloDataTest {
     }
 
     @Test
-    fun editsKeepEloEvenThoughFormsDontCarryIt() = runBlocking {
-        val a = logDao.insertSeededLog(log("A", 7.0), elo)
+    fun editsKeepEloAndCreationTimeEvenThoughFormsDontCarryThem() = runBlocking {
+        val a = logDao.insertSeededLog(log("A", 7.0), elo, now = 1_000L)
         val b = logDao.insertSeededLog(log("B", 7.0), elo)
-        comparisonDao.recordComparison(a.toInt(), b.toInt(), ComparisonOutcome.A_WINS, ComparisonSource.CALIBRATION, elo, now = 1L)
+        matchupDao.recordMatchup(a.toInt(), b.toInt(), MatchupOutcome.A_WINS, MatchupSource.CALIBRATION, elo, now = 1L)
         val compared = stored(a)
 
         // As the edit form saves: a fresh Log with no Elo, and a new rating
         logDao.updateKeepingElo(log("A edited", 3.0).copy(id = a.toInt()), elo)
 
         assertEquals(compared.elo!!, stored(a).elo!!, 1e-9)
+        assertEquals(1_000L, stored(a).createdAt)
         assertEquals("A edited", stored(a).restaurantName)
     }
 
     @Test
     fun editingTheRatingReseedsOnlyUncomparedLogs() = runBlocking {
         val low = logDao.insertSeededLog(log("Low", 5.0), elo)
-        val id = logDao.insertSeededLog(log("A", 6.0), elo)
+        val id = logDao.insertSeededLog(log("A", 6.0), elo, now = 2_000L)
         val before = stored(id).elo!!
 
         logDao.updateKeepingElo(log("A", 9.5).copy(id = id.toInt()), elo)
         assertEquals(elo.seed(9.5, listOf(5.0, 9.5)), stored(id).elo!!, 1e-9)
+        assertEquals(2_000L, stored(id).createdAt)
         assertTrue(stored(id).elo!! > before)
 
         // The same rating keeps the Elo
@@ -102,42 +105,60 @@ class EloDataTest {
     }
 
     @Test
-    fun aComparisonMovesBothLogsAndIsRecorded() = runBlocking {
+    fun aMatchupMovesBothLogsAndIsRecorded() = runBlocking {
         val a = logDao.insertSeededLog(log("A", 7.0), elo).toInt()
         val b = logDao.insertSeededLog(log("B", 7.0), elo).toInt()
         val eloA = stored(a.toLong()).elo!!
         val eloB = stored(b.toLong()).elo!!
 
-        val comparison = comparisonDao.recordComparison(a, b, ComparisonOutcome.B_WINS, ComparisonSource.AUTO, elo, now = 42L)
+        val matchup = matchupDao.recordMatchup(a, b, MatchupOutcome.B_WINS, MatchupSource.AUTO, elo, now = 42L)
 
-        val expected = elo.compare(eloA, 0, eloB, 0, ComparisonOutcome.B_WINS)
+        val expected = elo.compare(eloA, 0, eloB, 0, MatchupOutcome.B_WINS)
         assertEquals(eloA + expected.a, stored(a.toLong()).elo!!, 1e-9)
         assertEquals(eloB + expected.b, stored(b.toLong()).elo!!, 1e-9)
-        assertEquals(1, comparisonDao.countFor(a))
-        assertEquals(1, comparisonDao.countFor(b))
-        assertEquals(listOf(comparison), comparisonDao.observeForLog(a).first())
-        assertEquals(listOf(comparison), comparisonDao.observeForLog(b).first())
-        assertEquals(listOf(b), comparisonDao.opponentsSince(a, since = 42L))
-        assertEquals(emptyList<Int>(), comparisonDao.opponentsSince(a, since = 43L))
+        assertEquals(1, matchupDao.countFor(a))
+        assertEquals(1, matchupDao.countFor(b))
+        assertEquals(listOf(matchup), matchupDao.observeForLog(a).first())
+        assertEquals(listOf(matchup), matchupDao.observeForLog(b).first())
+        assertEquals(listOf(b), matchupDao.opponentsSince(a, since = 42L))
+        assertEquals(emptyList<Int>(), matchupDao.opponentsSince(a, since = 43L))
     }
 
     @Test
-    fun deletingALogKeepsItsComparisonsAndTheOtherLogsElo() = runBlocking {
+    fun deletingALogKeepsItsMatchupsAndTheOtherLogsElo() = runBlocking {
         val a = logDao.insertSeededLog(log("A", 7.0), elo).toInt()
         val b = logDao.insertSeededLog(log("B", 7.0), elo).toInt()
-        val comparison = comparisonDao.recordComparison(a, b, ComparisonOutcome.A_WINS, ComparisonSource.MANUAL, elo, now = 1L)
+        val matchup = matchupDao.recordMatchup(a, b, MatchupOutcome.A_WINS, MatchupSource.MANUAL, elo, now = 1L)
         val earned = stored(a.toLong()).elo!!
 
         logDao.deleteLogById(b)
 
         // History still explains A's Elo; the opponent shows as deleted
-        assertEquals(listOf(comparison), comparisonDao.observeForLog(a).first())
+        assertEquals(listOf(matchup), matchupDao.observeForLog(a).first())
         assertNull(logDao.findLog(b))
-        assertEquals(1, comparisonDao.countFor(a))
+        assertEquals(1, matchupDao.countFor(a))
         assertEquals(earned, stored(a.toLong()).elo!!, 1e-9)
         // A new log never takes the deleted log's id
         val next = logDao.insertSeededLog(log("C", 7.0), elo).toInt()
         assertTrue(next != b)
+    }
+
+    @Test
+    fun recordCountsWinsLossesAndDrawsFromEitherSide() = runBlocking {
+        val a = logDao.insertSeededLog(log("A", 7.0), elo).toInt()
+        val b = logDao.insertSeededLog(log("B", 7.0), elo).toInt()
+        val c = logDao.insertSeededLog(log("C", 7.0), elo).toInt()
+        assertEquals(EloRecord(), matchupDao.observeRecord(a).first())
+
+        // A as side A wins, as side B wins, then draws and loses
+        matchupDao.recordMatchup(a, b, MatchupOutcome.A_WINS, MatchupSource.CALIBRATION, elo, now = 1L)
+        matchupDao.recordMatchup(c, a, MatchupOutcome.B_WINS, MatchupSource.CALIBRATION, elo, now = 2L)
+        matchupDao.recordMatchup(a, c, MatchupOutcome.DRAW, MatchupSource.MANUAL, elo, now = 3L)
+        matchupDao.recordMatchup(b, a, MatchupOutcome.A_WINS, MatchupSource.AUTO, elo, now = 4L)
+
+        assertEquals(EloRecord(wins = 2, losses = 1, draws = 1), matchupDao.observeRecord(a).first())
+        assertEquals(EloRecord(wins = 1, losses = 1, draws = 0), matchupDao.observeRecord(b).first())
+        assertEquals(EloRecord(wins = 0, losses = 1, draws = 1), matchupDao.observeRecord(c).first())
     }
 
     @Test

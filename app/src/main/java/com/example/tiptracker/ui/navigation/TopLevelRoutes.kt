@@ -17,6 +17,8 @@ import kotlinx.serialization.Serializable
     @Serializable data class LogImageManager(val id: Int) : RootKey
 
     @Serializable data object Map : RootKey
+
+    @Serializable data class Matchup(val logId: Int) : RootKey
 }
 
 @Serializable sealed interface TabKey : NavKey {

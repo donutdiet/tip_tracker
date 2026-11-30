@@ -47,6 +47,7 @@ fun LogDetailRoot(
     onBack: () -> Unit,
     onEdit: (Int) -> Unit,
     onManageImages: (Int) -> Unit,
+    onRank: (Int) -> Unit,
     onLogDeleted: () -> Unit,
     snackbarHostState: SnackbarHostState,
     viewModel: LogDetailViewModel = koinViewModel(parameters = { parametersOf(logId) })
@@ -155,7 +156,8 @@ fun LogDetailRoot(
             uiState = uiState,
             imageFiles = imageFiles,
             modifier = Modifier.padding(innerPadding),
-            onShowPlaceAddress = { viewModel.onAction(LogDetailAction.ShowPlaceAddress) }
+            onShowPlaceAddress = { viewModel.onAction(LogDetailAction.ShowPlaceAddress) },
+            onRank = { onRank(logId) }
         )
     }
 

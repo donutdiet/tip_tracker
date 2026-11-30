@@ -12,7 +12,7 @@ import kotlin.random.Random
 /**
  * Simulates a year of fake users to tune [EloConfig]. Each fake user has logs with a hidden true
  * quality; they rate them 0–10 with their own habits (generous or harsh, wide or narrow, a little
- * inconsistent), and answer comparisons by true quality with some noise.
+ * inconsistent), and answer matchups by true quality with some noise.
  *
  * Measures, for light and heavy users:
  * - **accuracy:** how well each user's Elo orders their logs by true quality (Spearman, -1 to 1),
@@ -38,7 +38,7 @@ class EloSimulationTest {
 
     private class SimLog(val quality: Double, val rating: Double, var elo: Double) {
         val seedElo = elo
-        var comparisons = 0
+        var matchups = 0
         var lastComparedWeek = -1
     }
 
@@ -49,7 +49,7 @@ class EloSimulationTest {
         val spread: Double,
         val topTenthElo: Double,
         val meanElo: Double,
-        val comparisonsPerLog: Double
+        val matchupsPerLog: Double
     )
 
     private val light = UserType("light", backlog = 15, logsPerWeek = 0.5, calibrationRate = 0.4, creditUse = 0.25)
@@ -73,7 +73,7 @@ class EloSimulationTest {
                 println(
                     "%-30s | %-5s | %8.3f | %.3f | %6.0f | %7.0f | %4.0f | %5.1f".format(
                         label, summary.type.name, summary.seedAccuracy, summary.accuracy,
-                        summary.spread, summary.topTenthElo, summary.meanElo, summary.comparisonsPerLog
+                        summary.spread, summary.topTenthElo, summary.meanElo, summary.matchupsPerLog
                     )
                 )
             }
@@ -81,7 +81,7 @@ class EloSimulationTest {
     }
 
     @Test
-    fun `comparisons order logs better than seeds alone`() {
+    fun `matchups order logs better than seeds alone`() {
         val results = summarize(simulate(EloConfig(), usersPerType = 30))
         for (result in results) {
             assertTrue("${result.type.name}: ${result.accuracy} vs ${result.seedAccuracy}", result.accuracy > result.seedAccuracy)
@@ -120,15 +120,15 @@ class EloSimulationTest {
         fun compare(a: SimLog, b: SimLog, week: Int) {
             val perceived = a.quality - b.quality + random.nextGaussian() * 0.35
             val outcome = when {
-                abs(perceived) < 0.1 -> ComparisonOutcome.DRAW
-                perceived > 0 -> ComparisonOutcome.A_WINS
-                else -> ComparisonOutcome.B_WINS
+                abs(perceived) < 0.1 -> MatchupOutcome.DRAW
+                perceived > 0 -> MatchupOutcome.A_WINS
+                else -> MatchupOutcome.B_WINS
             }
-            val change = elo.compare(a.elo, a.comparisons, b.elo, b.comparisons, outcome)
+            val change = elo.compare(a.elo, a.matchups, b.elo, b.matchups, outcome)
             a.elo += change.a
             b.elo += change.b
             for (log in listOf(a, b)) {
-                log.comparisons++
+                log.matchups++
                 log.lastComparedWeek = week
             }
             pairsCompared[a to b] = week
@@ -170,7 +170,7 @@ class EloSimulationTest {
             val credits = (elo.weeklyCredits(logs.size) * type.creditUse).toInt()
             repeat(credits) {
                 val first = logs
-                    .sortedWith(compareBy<SimLog>({ it.comparisons }, { it.lastComparedWeek }))
+                    .sortedWith(compareBy<SimLog>({ it.matchups }, { it.lastComparedWeek }))
                     .take(QUICK_MATCH_POOL)
                     .randomOrNull(random) ?: return@repeat
                 opponents(first, 1, week).firstOrNull()?.let { compare(first, it, week) }
@@ -186,7 +186,7 @@ class EloSimulationTest {
             spread = standardDeviation(logs.map { it.elo }),
             topTenthElo = topTenth.map { it.elo }.average(),
             meanElo = logs.map { it.elo }.average(),
-            comparisonsPerLog = logs.sumOf { it.comparisons }.toDouble() / logs.size
+            matchupsPerLog = logs.sumOf { it.matchups }.toDouble() / logs.size
         )
     }
 
@@ -199,7 +199,7 @@ class EloSimulationTest {
                 spread = group.map { it.spread }.average(),
                 topTenthElo = group.map { it.topTenthElo }.average(),
                 meanElo = group.map { it.meanElo }.average(),
-                comparisonsPerLog = group.map { it.comparisonsPerLog }.average()
+                matchupsPerLog = group.map { it.matchupsPerLog }.average()
             )
         }
 
@@ -243,6 +243,6 @@ class EloSimulationTest {
     private companion object {
         const val CALIBRATION_OPPONENTS = 3
         const val QUICK_MATCH_POOL = 5
-        const val PAIR_COOLDOWN_WEEKS = 13
+        const val PAIR_COOLDOWN_WEEKS = 4
     }
 }

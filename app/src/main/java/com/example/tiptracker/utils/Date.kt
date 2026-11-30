@@ -46,6 +46,21 @@ fun formatDateNumeric(dateString: String): String = try {
     dateString
 }
 
+// How long ago [millis] was, briefly: "today", "5d", "2w", "3mo", "2yr"
+fun formatAgeShort(millis: Long, now: Long = System.currentTimeMillis()): String {
+    val days = ChronoUnit.DAYS.between(
+        java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
+        java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    ).coerceAtLeast(0)
+    return when {
+        days == 0L -> "today"
+        days < 14 -> "${days}d"
+        days < 60 -> "${days / 7}w"
+        days < 365 -> "${days / 30}mo"
+        else -> "${days / 365}yr"
+    }
+}
+
 // yyyy-MM-dd to how long ago it was: "Today", "Yesterday", "3 days ago", "2 weeks ago", ...
 fun formatDateRelative(dateString: String, today: LocalDate = LocalDate.now()): String {
     val date = try {

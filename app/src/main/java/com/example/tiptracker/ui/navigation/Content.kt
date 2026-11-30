@@ -2,7 +2,10 @@ package com.example.tiptracker.ui.navigation
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.navigation3.runtime.EntryProviderScope
+import androidx.compose.ui.window.DialogProperties
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.scene.DialogSceneStrategy
+import com.example.tiptracker.ui.features.matchup.MatchupRoot
 import com.example.tiptracker.ui.features.editlog.EditLogRoot
 import com.example.tiptracker.ui.features.logdetail.LogDetailRoot
 import com.example.tiptracker.ui.features.logimagemanager.LogImageManagerRoot
@@ -46,6 +49,7 @@ fun EntryProviderScope<NavKey>.rootEntries(
     openEditPage: (Int) -> Unit,
     openImageManager: (Int) -> Unit,
     openLogDetail: (Int) -> Unit,
+    openMatchup: (Int) -> Unit,
     snackbarHostState: SnackbarHostState
 ) {
     entry<RootKey.Settings> {
@@ -60,6 +64,7 @@ fun EntryProviderScope<NavKey>.rootEntries(
             onBack = navigateBack,
             onEdit = openEditPage,
             onManageImages = openImageManager,
+            onRank = openMatchup,
             snackbarHostState = snackbarHostState,
             onLogDeleted = onLogDeleted
         )
@@ -78,6 +83,17 @@ fun EntryProviderScope<NavKey>.rootEntries(
         MapRoot(
             onBack = navigateBack,
             onLogClick = openLogDetail
+        )
+    }
+
+    // A dialog over the log's page, rather than a page of its own
+    entry<RootKey.Matchup>(
+        metadata = DialogSceneStrategy.dialog(DialogProperties(usePlatformDefaultWidth = false))
+    ) { key ->
+        MatchupRoot(
+            logId = key.logId,
+            onClose = navigateBack,
+            onOpenLog = openLogDetail
         )
     }
 
