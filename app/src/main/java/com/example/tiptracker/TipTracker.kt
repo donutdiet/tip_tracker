@@ -15,6 +15,7 @@ import com.example.tiptracker.data.repository.LogRepository
 import com.example.tiptracker.data.repository.PlacesRepository
 import com.example.tiptracker.data.repository.SettingsRepository
 import com.example.tiptracker.ui.features.matchup.MatchupViewModel
+import com.example.tiptracker.ui.features.matchuphistory.MatchupHistoryViewModel
 import com.example.tiptracker.ui.features.editlog.EditLogViewModel
 import com.example.tiptracker.ui.features.settings.SettingsViewModel
 import com.example.tiptracker.ui.features.logdetail.LogDetailViewModel
@@ -67,6 +68,7 @@ val appModule = module {
     viewModel { LogsViewModel(get()) }
     viewModel { (logId: Int) -> LogDetailViewModel(logId, get(), get(), get(), get()) }
     viewModel { (logId: Int) -> MatchupViewModel(logId, get(), get(), get(), get()) }
+    viewModel { (logId: Int) -> MatchupHistoryViewModel(logId, get(), get()) }
     viewModel { (logId: Int) -> EditLogViewModel(logId, get(), get(), get(), get()) }
     viewModel { ProfileViewModel(get()) }
     viewModel { (logId: Int) -> LogImageManagerViewModel(logId, get()) }

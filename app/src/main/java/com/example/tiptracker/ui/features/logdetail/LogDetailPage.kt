@@ -91,6 +91,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.SubcomposeAsyncImage
 import com.example.tiptracker.R
+import com.example.tiptracker.ui.components.EloRecordText
 import com.example.tiptracker.ui.components.FieldLabel
 import com.example.tiptracker.ui.components.PlaceAddress
 import com.example.tiptracker.data.model.BillType
@@ -277,14 +278,8 @@ private fun RatingsCard(
                 if (ranked) {
                     // Record on the left, color coded; recent movement on the right
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                        Text(
-                            text = buildAnnotatedString {
-                                withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("${record.wins}W") }
-                                append("  ")
-                                withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) { append("${record.losses}L") }
-                                append("  ")
-                                withStyle(secondary) { append("${record.draws}D") }
-                            },
+                        EloRecordText(
+                            record = record,
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.weight(1f)
                         )

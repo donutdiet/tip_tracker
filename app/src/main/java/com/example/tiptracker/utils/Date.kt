@@ -61,6 +61,27 @@ fun formatAgeShort(millis: Long, now: Long = System.currentTimeMillis()): String
     }
 }
 
+// When [millis] was, as a short date: "Nov 28", with the year if it isn't this year
+fun formatShortDate(millis: Long, locale: Locale = Locale.getDefault(), now: Long = System.currentTimeMillis()): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val date = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+    val thisYear = java.time.Instant.ofEpochMilli(now).atZone(zone).year
+    val pattern = if (date.year == thisYear) "MMM d" else "MMM d, yyyy"
+    return date.format(DateTimeFormatter.ofPattern(pattern, locale))
+}
+
+// The day [millis] was on: "Today", "Yesterday", or a short date like "Nov 28"
+fun formatDayLabel(millis: Long, locale: Locale = Locale.getDefault(), now: Long = System.currentTimeMillis()): String {
+    val zone = java.time.ZoneId.systemDefault()
+    val day = java.time.Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+    val today = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    return when (ChronoUnit.DAYS.between(day, today)) {
+        0L -> "Today"
+        1L -> "Yesterday"
+        else -> formatShortDate(millis, locale, now)
+    }
+}
+
 // yyyy-MM-dd to how long ago it was: "Today", "Yesterday", "3 days ago", "2 weeks ago", ...
 fun formatDateRelative(dateString: String, today: LocalDate = LocalDate.now()): String {
     val date = try {

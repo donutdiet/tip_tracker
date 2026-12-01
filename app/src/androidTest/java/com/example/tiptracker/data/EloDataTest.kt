@@ -10,6 +10,8 @@ import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.data.model.MatchupOutcome
 import com.example.tiptracker.data.model.Elo
 import com.example.tiptracker.data.model.EloRecord
+import com.example.tiptracker.data.model.MatchupHistoryEntry
+import com.example.tiptracker.data.repository.EloRepository
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -102,6 +104,38 @@ class EloDataTest {
         logDao.updateKeepingElo(log("A renamed", 9.5).copy(id = id.toInt()), elo)
         assertEquals(reseeded, stored(id).elo!!, 1e-9)
         assertNotNull(stored(low).elo)
+    }
+
+    @Test
+    fun historyIsFromTheLogsSideAndKeepsDeletedOpponents() = runBlocking {
+        val repository = EloRepository(logDao, matchupDao, elo)
+        val a = logDao.insertSeededLog(log("A", 7.0), elo).toInt()
+        val b = logDao.insertSeededLog(log("B", 7.0), elo).toInt()
+        val c = logDao.insertSeededLog(log("C", 7.0), elo).toInt()
+        val cScore = elo.displayScore(stored(c.toLong()).elo!!)
+        // A stored first and winning, then second and losing
+        matchupDao.recordMatchup(a, b, MatchupOutcome.A_WINS, MatchupSource.CALIBRATION, elo, now = 1L)
+        matchupDao.recordMatchup(c, a, MatchupOutcome.A_WINS, MatchupSource.MANUAL, elo, now = 2L)
+        logDao.deleteLogById(c)
+
+        val history = repository.observeHistory(a).first()
+
+        // Newest first
+        assertEquals(listOf(c, b), history.map { it.opponentId })
+        assertEquals(
+            listOf(MatchupHistoryEntry.Result.LOSS, MatchupHistoryEntry.Result.WIN),
+            history.map { it.result }
+        )
+        assertNull(history[0].opponentName)
+        assertNull(history[0].opponentVisitDate)
+        assertEquals("B", history[1].opponentName)
+        assertEquals("2026-11-01", history[1].opponentVisitDate)
+        assertTrue(history[0].change < 0)
+        assertTrue(history[1].change > 0)
+        // The opponent's score going in, from whichever side it was on
+        assertEquals(cScore, history[0].opponentScore)
+        // Each picks up where the one before left off
+        assertEquals(history[1].scoreAfter, history[0].scoreBefore)
     }
 
     @Test

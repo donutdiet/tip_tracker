@@ -6,6 +6,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.DialogSceneStrategy
 import com.example.tiptracker.ui.features.matchup.MatchupRoot
+import com.example.tiptracker.ui.features.matchuphistory.MatchupHistoryRoot
 import com.example.tiptracker.ui.features.editlog.EditLogRoot
 import com.example.tiptracker.ui.features.logdetail.LogDetailRoot
 import com.example.tiptracker.ui.features.logimagemanager.LogImageManagerRoot
@@ -50,6 +51,7 @@ fun EntryProviderScope<NavKey>.rootEntries(
     openImageManager: (Int) -> Unit,
     openLogDetail: (Int) -> Unit,
     openMatchup: (Int) -> Unit,
+    openMatchupHistory: (Int) -> Unit,
     snackbarHostState: SnackbarHostState
 ) {
     entry<RootKey.Settings> {
@@ -65,6 +67,7 @@ fun EntryProviderScope<NavKey>.rootEntries(
             onEdit = openEditPage,
             onManageImages = openImageManager,
             onRank = openMatchup,
+            onOpenMatchups = openMatchupHistory,
             snackbarHostState = snackbarHostState,
             onLogDeleted = onLogDeleted
         )
@@ -93,6 +96,14 @@ fun EntryProviderScope<NavKey>.rootEntries(
         MatchupRoot(
             logId = key.logId,
             onClose = navigateBack,
+            onOpenLog = openLogDetail
+        )
+    }
+
+    entry<RootKey.MatchupHistory> { key ->
+        MatchupHistoryRoot(
+            logId = key.logId,
+            onBack = navigateBack,
             onOpenLog = openLogDetail
         )
     }

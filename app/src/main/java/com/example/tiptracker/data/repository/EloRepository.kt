@@ -9,7 +9,11 @@ import com.example.tiptracker.data.model.Elo
 import com.example.tiptracker.data.model.EloRecord
 import com.example.tiptracker.data.model.EloTrend
 import com.example.tiptracker.data.entity.Log
+import com.example.tiptracker.data.model.LogLabel
+import com.example.tiptracker.data.model.MatchupHistoryEntry
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.util.concurrent.TimeUnit
@@ -85,8 +89,39 @@ class EloRepository(
         return elo.pickOpponents(subjectElo, candidates, { checkNotNull(it.elo) }, count = 1, random).firstOrNull()
     }
 
-    /** [logId]'s matchups, newest first; an opponent id with no log is a deleted log. */
-    fun observeMatchups(logId: Int): Flow<List<Matchup>> = matchupDao.observeForLog(logId)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeHistory(logId: Int): Flow<List<MatchupHistoryEntry>> =
+        matchupDao.observeForLog(logId).flatMapLatest { matchups ->
+            val opponentIds = matchups.map { if (it.logAId == logId) it.logBId else it.logAId }.distinct()
+            logDao.observeLabels(opponentIds).map { labels ->
+                val labelById = labels.associateBy { it.id }
+                matchups.map { it.toHistoryEntry(logId, labelById) }
+            }
+        }
+
+    private fun Matchup.toHistoryEntry(logId: Int, labelById: Map<Int, LogLabel>): MatchupHistoryEntry {
+        val isA = logAId == logId
+        val opponentId = if (isA) logBId else logAId
+        val before = if (isA) eloABefore else eloBBefore
+        val opponentBefore = if (isA) eloBBefore else eloABefore
+        val change = if (isA) changeA else changeB
+        val result = when (outcome) {
+            MatchupOutcome.DRAW -> MatchupHistoryEntry.Result.DRAW
+            MatchupOutcome.A_WINS -> if (isA) MatchupHistoryEntry.Result.WIN else MatchupHistoryEntry.Result.LOSS
+            MatchupOutcome.B_WINS -> if (isA) MatchupHistoryEntry.Result.LOSS else MatchupHistoryEntry.Result.WIN
+        }
+        return MatchupHistoryEntry(
+            id = id,
+            opponentId = opponentId,
+            opponentName = labelById[opponentId]?.name,
+            opponentVisitDate = labelById[opponentId]?.date,
+            opponentScore = elo.displayScore(opponentBefore),
+            result = result,
+            scoreBefore = elo.displayScore(before),
+            scoreAfter = elo.displayScore(before + change),
+            createdAt = createdAt
+        )
+    }
 
     /** Logs [logId] was compared with too recently to be paired with again. */
     suspend fun opponentsOnCooldown(logId: Int): Set<Int> =

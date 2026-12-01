@@ -11,6 +11,7 @@ import com.example.tiptracker.data.model.LogStats
 import com.example.tiptracker.data.model.PlacedVisit
 import com.example.tiptracker.data.model.RatingCount
 import com.example.tiptracker.data.model.RestaurantVisit
+import com.example.tiptracker.data.model.LogLabel
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -108,6 +109,10 @@ interface LogDao {
 
     @Query("SELECT COUNT(*) FROM log WHERE elo IS NOT NULL")
     fun observeSeededCount(): Flow<Int>
+
+    // The names and visit dates of the logs with these ids; ids with no log (deleted) are left out
+    @Query("SELECT id, restaurant_name AS name, date FROM log WHERE id IN (:ids)")
+    fun observeLabels(ids: List<Int>): Flow<List<LogLabel>>
 
     @Query("UPDATE log SET elo = :elo WHERE id = :id")
     suspend fun setElo(id: Int, elo: Double)
