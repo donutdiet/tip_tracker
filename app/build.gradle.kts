@@ -41,7 +41,11 @@ kotlin {
 
 android {
     namespace = "com.example.tiptracker"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.jerrywang.tiptracker"

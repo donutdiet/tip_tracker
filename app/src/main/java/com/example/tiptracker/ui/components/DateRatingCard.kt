@@ -14,7 +14,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -168,14 +167,13 @@ private fun RatingRow(rating: Double, onRatingChange: (Double) -> Unit) {
                 style = MaterialTheme.typography.bodyLarge
             )
         }
-        Slider(
+        AppSlider(
             value = localRating,
             onValueChange = { localRating = it },
             onValueChangeFinished = {
                 onRatingChange((localRating * 10f).roundToInt() / 10.0)
             },
-            valueRange = 0f..10f,
-            thumb = { CustomThumb(MaterialTheme.colorScheme.primary) }
+            valueRange = 0f..10f
         )
     }
 }

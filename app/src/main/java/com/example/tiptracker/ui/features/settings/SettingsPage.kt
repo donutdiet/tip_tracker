@@ -1,5 +1,6 @@
 package com.example.tiptracker.ui.features.settings
 
+import com.example.tiptracker.ui.components.AppSlider
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.tooling.preview.Preview
-import com.example.tiptracker.ui.components.CustomThumb
 import com.example.tiptracker.ui.components.LabeledSwitch
 import com.example.tiptracker.ui.theme.TipTrackerTheme
 import com.example.tiptracker.utils.LocationPermissionStatus
@@ -75,12 +74,11 @@ fun SettingsPage(
                 Text("Tip Percent Preset 1", style = MaterialTheme.typography.labelLarge)
                 Text("${localTipPreset1Value.roundToInt()}%")
             }
-            Slider(
+            AppSlider(
                 value = localTipPreset1Value,
                 onValueChange = { localTipPreset1Value = it },
                 onValueChangeFinished = { onAction(SettingsAction.setTipPreset1Percent(localTipPreset1Value.roundToInt())) },
-                valueRange = 0f..50f,
-                thumb = { CustomThumb(MaterialTheme.colorScheme.primary) }
+                valueRange = 0f..50f
             )
 
             Row(
@@ -91,12 +89,11 @@ fun SettingsPage(
                 Text("Tip Percent Preset 2", style = MaterialTheme.typography.labelLarge)
                 Text("${localTipPreset2Value.roundToInt()}%")
             }
-            Slider(
+            AppSlider(
                 value = localTipPreset2Value,
                 onValueChange = { localTipPreset2Value = it },
                 onValueChangeFinished = { onAction(SettingsAction.setTipPreset2Percent(localTipPreset2Value.roundToInt())) },
-                valueRange = 0f..50f,
-                thumb = { CustomThumb(MaterialTheme.colorScheme.primary) }
+                valueRange = 0f..50f
             )
         }
 
