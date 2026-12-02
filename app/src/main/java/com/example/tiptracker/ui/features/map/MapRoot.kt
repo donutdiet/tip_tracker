@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetScaffoldState
-import androidx.compose.material3.rememberStandardBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -178,10 +178,8 @@ fun MapRoot(
     val sheetMaxHeight = maxHeight * SHEET_MAX_HEIGHT_FRACTION
     val scope = rememberCoroutineScope()
     val snapshotter = remember { MapSnapshotter() }
-    val sheetState = rememberStandardBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        skipHiddenState = false
-    )
+    // Hidden until something on the map is selected, then partly or fully open
+    val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
     val density = LocalDensity.current
     var summaryHeightPx by rememberSaveable { mutableIntStateOf(0) }
     val summaryHeight = with(density) { summaryHeightPx.toDp() }
