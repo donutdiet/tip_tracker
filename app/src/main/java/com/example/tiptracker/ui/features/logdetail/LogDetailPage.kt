@@ -2,6 +2,7 @@ package com.example.tiptracker.ui.features.logdetail
 
 import com.example.tiptracker.ui.theme.card
 import com.example.tiptracker.ui.theme.scoreChange
+import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -38,7 +39,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -178,6 +178,8 @@ fun LogDetailPage(
 
         Text(text = "Review", style = MaterialTheme.typography.bodyLarge)
         Text(text = uiState.review, style = MaterialTheme.typography.bodyMedium)
+        // So the end of the review can scroll clear of the floating toolbar
+        Spacer(modifier = Modifier.height(FloatingToolbarDefaults.ContainerSize + FloatingToolbarDefaults.ScreenOffset + 16.dp))
     }
 
     selectedImageIndex?.let { initialPage ->
