@@ -6,6 +6,7 @@ import com.example.tiptracker.data.entity.LogImage
 import com.example.tiptracker.data.entity.totalPerPerson
 import com.example.tiptracker.data.model.BillType
 import com.example.tiptracker.data.model.EloRecord
+import com.example.tiptracker.data.model.EloStanding
 import com.example.tiptracker.data.model.EloTrend
 import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogImageRepository
@@ -48,7 +49,9 @@ data class LogDetailUiState(
     // until its first. Logs can be compared once there are enough of them.
     val eloScore: Int? = null,
     val record: EloRecord = EloRecord(),
-    // Its place among the user's logs by Elo, of how many, and its recent movement
+    // Whether it's ranked (enough matchups), its place among the ranked logs, of how many, and
+    // its recent movement
+    val isRanked: Boolean = false,
     val eloRank: Int? = null,
     val eloRankOf: Int = 0,
     val eloTrend: EloTrend? = null,
@@ -95,18 +98,18 @@ class LogDetailViewModel(
     private data class RatingsInfo(
         val record: EloRecord,
         val logsNeeded: Int,
-        val rank: Pair<Int, Int>,
+        val standing: EloStanding,
         val trend: EloTrend?,
         val averageRating: Double?
     )
     private val ratingsInfo = combine(
         eloRepository.observeRecord(logId),
         eloRepository.observeLogsNeededToCompare(),
-        eloRepository.observeRank(logId),
+        eloRepository.observeStanding(logId),
         eloRepository.observeTrend(logId),
         logsRepository.getLogStats()
-    ) { record, logsNeeded, rank, trend, stats ->
-        RatingsInfo(record, logsNeeded, rank, trend, stats.avgRating.takeIf { stats.totalLogs > 0 })
+    ) { record, logsNeeded, standing, trend, stats ->
+        RatingsInfo(record, logsNeeded, standing, trend, stats.avgRating.takeIf { stats.totalLogs > 0 })
     }
 
     val uiState: StateFlow<LogDetailUiState> = combine(
@@ -159,8 +162,9 @@ class LogDetailViewModel(
             record = info.record,
             logsNeededToCompare = info.logsNeeded,
             minLogsToCompare = eloRepository.minLogsToCompare,
-            eloRank = info.rank.first,
-            eloRankOf = info.rank.second,
+            isRanked = info.standing.isRanked,
+            eloRank = info.standing.rank,
+            eloRankOf = info.standing.rankedCount,
             eloTrend = info.trend,
             averageRating = info.averageRating
         )

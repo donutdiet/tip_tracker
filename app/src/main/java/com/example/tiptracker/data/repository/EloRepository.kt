@@ -10,11 +10,20 @@ import com.example.tiptracker.data.model.EloRecord
 import com.example.tiptracker.data.model.EloTrend
 import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.data.model.LogLabel
+import com.example.tiptracker.data.model.EloStanding
 import com.example.tiptracker.data.model.MatchupHistoryEntry
+import com.example.tiptracker.data.model.RankedVisit
+import com.example.tiptracker.data.model.RankingLog
+import com.example.tiptracker.data.model.RankingMatchup
+import com.example.tiptracker.data.model.Rankings
+import com.example.tiptracker.data.model.RankingsList
+import com.example.tiptracker.data.model.UnrankedVisit
+import com.example.tiptracker.data.model.rankLogs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
@@ -40,9 +49,57 @@ class EloRepository(
         source: MatchupSource
     ): Matchup = matchupDao.recordMatchup(logAId, logBId, outcome, source, elo, now())
 
-    /** [logId]'s place among the user's logs by Elo (1 = highest), and how many logs there are. */
-    fun observeRank(logId: Int): Flow<Pair<Int, Int>> =
-        combine(logDao.observeEloRank(logId), logDao.observeSeededCount(), ::Pair)
+    fun observeRankings(): Flow<Rankings> =
+        combine(logDao.observeSeededLogs(), matchupDao.observeAll()) { logs, matchups ->
+            rankLogs(
+                logs = logs.map { RankingLog(it.id, checkNotNull(it.elo), it.createdAt) },
+                matchups = matchups.map {
+                    RankingMatchup(it.logAId, it.logBId, it.outcome, it.changeA, it.changeB, it.createdAt)
+                },
+                now = now(),
+                elo = elo
+            )
+        }
+
+    /** The Rankings tab's lists: ranked visits with their scores, then unranked ones, newest visit first. */
+    fun observeRankingsList(): Flow<RankingsList> =
+        combine(logDao.observeSeededLogs(), observeRankings()) { logs, rankings ->
+            val byId = logs.associateBy { it.id }
+            RankingsList(
+                ranked = rankings.ranked.mapNotNull { ranked ->
+                    val log = byId[ranked.id] ?: return@mapNotNull null
+                    RankedVisit(
+                        id = log.id,
+                        name = log.restaurantName,
+                        date = log.date,
+                        score = elo.displayScore(ranked.elo),
+                        rank = ranked.rank,
+                        trend = ranked.trend,
+                        record = rankings.records[log.id] ?: EloRecord()
+                    )
+                },
+                unranked = rankings.unrankedIds
+                    .mapNotNull { byId[it] }
+                    .sortedWith(compareByDescending<Log> { it.date }.thenByDescending { it.id })
+                    .map { UnrankedVisit(it.id, it.restaurantName, it.date, rankings.records[it.id] ?: EloRecord()) }
+            )
+        }
+
+    /** Whether [logId] is ranked, and where among the ranked logs. */
+    fun observeStanding(logId: Int): Flow<EloStanding> = observeRankings().map { rankings ->
+        val ranked = rankings.ranked.firstOrNull { it.id == logId }
+        EloStanding(
+            isRanked = ranked != null,
+            rank = ranked?.rank,
+            rankedCount = rankings.ranked.size
+        )
+    }
+
+    /** How many more matchups [logId] needs to be ranked; 0 once it is. */
+    suspend fun matchupsNeeded(logId: Int): Int = observeRankings().first().matchupsNeeded(logId)
+
+    /** The logs not ranked yet, in the order the Rankings tab lists them. */
+    suspend fun unrankedIds(): List<Int> = observeRankingsList().first().unranked.map { it.id }
 
     /**
      * How [logId]'s Elo score moved over its last few matchups: its score now minus its score

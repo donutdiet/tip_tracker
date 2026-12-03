@@ -158,6 +158,7 @@ fun LogDetailPage(
             rating = uiState.rating,
             eloScore = uiState.eloScore,
             record = uiState.record,
+            isRanked = uiState.isRanked,
             eloRank = uiState.eloRank,
             eloRankOf = uiState.eloRankOf,
             eloTrend = uiState.eloTrend,
@@ -196,6 +197,7 @@ private fun RatingsCard(
     rating: Double,
     eloScore: Int?,
     record: EloRecord,
+    isRanked: Boolean,
     eloRank: Int?,
     eloRankOf: Int,
     eloTrend: EloTrend?,
@@ -206,8 +208,10 @@ private fun RatingsCard(
 ) {
     val locale = currentLocale()
     val secondary = SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)
-    val canRank = eloScore != null && record.matchups == 0 && logsNeededToCompare == 0
-    val ranked = eloScore != null && record.matchups > 0
+    // Ranked takes enough matchups; until then it can be ranked, or finished if it's had some
+    val ranked = eloScore != null && isRanked
+    val canRank = eloScore != null && !isRanked && logsNeededToCompare == 0
+    val rankLabel = if (record.matchups == 0) "Rank this visit" else "Finish ranking"
     Card(
         shape = RoundedCornerShape(4.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
@@ -243,7 +247,7 @@ private fun RatingsCard(
                     .fillMaxWidth()
                     .then(
                         if (canRank) {
-                            Modifier.clickable(role = Role.Button, onClickLabel = "Rank this visit", onClick = onRank)
+                            Modifier.clickable(role = Role.Button, onClickLabel = rankLabel, onClick = onRank)
                         } else {
                             Modifier
                         }
@@ -266,7 +270,7 @@ private fun RatingsCard(
                             style = MaterialTheme.typography.bodyLarge
                         )
                         canRank -> Text(
-                            text = "Rank this visit",
+                            text = rankLabel,
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -277,15 +281,15 @@ private fun RatingsCard(
                         )
                     }
                 }
-                if (ranked) {
-                    // Record on the left, color coded; recent movement on the right
+
+                if (eloScore != null && record.matchups > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
                         EloRecordText(
                             record = record,
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.weight(1f)
                         )
-                        if (eloTrend != null) {
+                        if (ranked && eloTrend != null) {
                             val age = formatAgeShort(eloTrend.since)
                             Text(
                                 text = buildAnnotatedString {

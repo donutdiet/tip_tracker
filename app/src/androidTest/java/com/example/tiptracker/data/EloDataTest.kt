@@ -139,6 +139,29 @@ class EloDataTest {
     }
 
     @Test
+    fun rankingsSplitRankedFromThoseStillNeedingMatchups() = runBlocking {
+        val repository = EloRepository(logDao, matchupDao, elo)
+        val a = logDao.insertSeededLog(log("A", 9.0), elo).toInt()
+        val b = logDao.insertSeededLog(log("B", 7.0), elo).toInt()
+        val c = logDao.insertSeededLog(log("C", 6.0), elo).toInt()
+        val d = logDao.insertSeededLog(log("D", 5.0), elo).toInt()
+        // A calibrated against the rest: 3 matchups for A, one each as its opponent
+        listOf(b, c, d).forEach {
+            matchupDao.recordMatchup(a, it, MatchupOutcome.A_WINS, MatchupSource.CALIBRATION, elo, now = 1L)
+        }
+
+        val list = repository.observeRankingsList().first()
+        assertEquals(listOf(a), list.ranked.map { it.id })
+        // Same visit date, so newest saved first
+        assertEquals(listOf(d, c, b), list.unranked.map { it.id })
+
+        val standing = repository.observeStanding(b).first()
+        assertEquals(false, standing.isRanked)
+        assertEquals(2, repository.matchupsNeeded(b))
+        assertEquals(1, repository.observeStanding(a).first().rank)
+    }
+
+    @Test
     fun aMatchupMovesBothLogsAndIsRecorded() = runBlocking {
         val a = logDao.insertSeededLog(log("A", 7.0), elo).toInt()
         val b = logDao.insertSeededLog(log("B", 7.0), elo).toInt()

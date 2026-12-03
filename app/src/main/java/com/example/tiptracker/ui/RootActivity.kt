@@ -71,6 +71,9 @@ fun RootActivity() {
             openLogDetail = { navigator.openFullscreen(RootKey.LogDetail(it)) },
             openLogSaved = { navigator.onLogSaved(it) },
             openMap = { navigator.openFullscreen(RootKey.Map) },
+            openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
+            // Its matchup dialog is open over it
+            isRankingsCovered = { navigationState.rootBackStack.lastOrNull() == RootKey.RankUnranked },
             snackbarHostState =  navigationState.snackBarHostState
         )
     }

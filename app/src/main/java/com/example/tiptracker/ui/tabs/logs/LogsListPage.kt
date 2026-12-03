@@ -1,6 +1,7 @@
 package com.example.tiptracker.ui.tabs.logs
 
-import com.example.tiptracker.ui.theme.card
+import com.example.tiptracker.ui.components.IconStat
+import com.example.tiptracker.ui.components.ListCard
 import com.example.tiptracker.ui.theme.floating
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -18,9 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -136,16 +134,7 @@ private fun LogItem(
     log: Log,
     onLogItemClick: () -> Unit
 ) {
-    Card(
-        onClick = onLogItemClick,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.card,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(4.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    ListCard(onClick = onLogItemClick) {
         Column(
             modifier = Modifier.padding(8.dp)
         ) {
@@ -178,48 +167,9 @@ private fun LogItem(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.person),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "${log.partySize}",
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.star),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "${log.rating}",
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.hand_meal),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "${formatTipPercent(log.tipPercent)}%",
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
+                    IconStat(R.drawable.person, "${log.partySize}")
+                    IconStat(R.drawable.star, "${log.rating}")
+                    IconStat(R.drawable.hand_meal, "${formatTipPercent(log.tipPercent)}%")
                 }
                 Text(
                     text = formatDateForDisplay(log.date),

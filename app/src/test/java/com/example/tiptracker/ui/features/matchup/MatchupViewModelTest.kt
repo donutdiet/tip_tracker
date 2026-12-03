@@ -41,11 +41,13 @@ class MatchupViewModelTest {
 
     private val subject = log(1)
     private val opponents = listOf(log(2), log(3), log(4))
+    // Another unranked log, for ranking several
+    private val second = log(5)
 
     private val logRepository = mockk<LogRepository> {
         every { getLogById(any()) } answers {
             val id = firstArg<Int>()
-            flowOf((listOf(subject) + opponents).find { it.id == id })
+            flowOf((listOf(subject, second) + opponents).find { it.id == id })
         }
     }
     private val imageRepository = mockk<LogImageRepository> {
@@ -56,6 +58,7 @@ class MatchupViewModelTest {
         coEvery { opponentsOnCooldown(any()) } returns emptySet()
         every { pairCooldownDays } returns 30
         every { minLogsToCompare } returns 3
+        coEvery { matchupsNeeded(any()) } returns 3
         coEvery { recordMatchup(any(), any(), any(), any()) } answers {
             Matchup(
                 logAId = firstArg(), logBId = secondArg(), outcome = thirdArg(),
@@ -75,8 +78,8 @@ class MatchupViewModelTest {
         coEvery { eloRepository.pickOpponent(1, any(), any()) } returnsMany logs.toList()
     }
 
-    private fun viewModel(seed: Int) =
-        MatchupViewModel(1, logRepository, imageRepository, eloRepository, elo, Random(seed))
+    private fun viewModel(seed: Int, mode: MatchupMode = MatchupMode.Calibrate(1)) =
+        MatchupViewModel(mode, logRepository, imageRepository, eloRepository, elo, Random(seed))
 
     @Test
     fun `tapping the ranked log's card is a win for it, wherever it's shown`() = runTest(dispatcher) {
@@ -159,5 +162,73 @@ class MatchupViewModelTest {
         vm.onAction(MatchupAction.Pick(MatchupPick.BOTTOM))
         advanceUntilIdle()
         coVerify(exactly = 1) { eloRepository.recordMatchup(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `calibration asks only for the matchups the log still needs`() = runTest(dispatcher) {
+        coEvery { eloRepository.matchupsNeeded(1) } returns 2
+        opponentsInOrder(*opponents.toTypedArray())
+        val vm = viewModel(seed = 1)
+        runCurrent()
+        assertEquals(2, vm.uiState.value.rounds)
+
+        repeat(2) {
+            vm.onAction(MatchupAction.Pick(MatchupPick.DRAW))
+            advanceUntilIdle()
+        }
+        assertEquals(2, checkNotNull(vm.uiState.value.summary).recaps.size)
+    }
+
+    @Test
+    fun `ranking several goes from one log's results to the next`() = runTest(dispatcher) {
+        coEvery { eloRepository.unrankedIds() } returns listOf(1, 5)
+        coEvery { eloRepository.matchupsNeeded(1) } returns 1
+        opponentsInOrder(opponents[0])
+        coEvery { eloRepository.pickOpponent(5, any(), any()) } returns opponents[1]
+        val vm = viewModel(seed = 1, mode = MatchupMode.RankUnranked)
+        runCurrent()
+        assertEquals(1, vm.uiState.value.subjectId)
+
+        vm.onAction(MatchupAction.Pick(MatchupPick.DRAW))
+        advanceUntilIdle()
+        assertEquals(1, checkNotNull(vm.uiState.value.summary).remaining)
+
+        vm.onAction(MatchupAction.Next)
+        runCurrent()
+        assertEquals(5, vm.uiState.value.subjectId)
+        assertEquals(null, vm.uiState.value.summary)
+        assertEquals(1, vm.uiState.value.round)
+    }
+
+    @Test
+    fun `ranking several skips a log with no one to face`() = runTest(dispatcher) {
+        coEvery { eloRepository.unrankedIds() } returns listOf(5, 1)
+        coEvery { eloRepository.pickOpponent(5, any(), any()) } returns null
+        opponentsInOrder(opponents[0])
+        val vm = viewModel(seed = 1, mode = MatchupMode.RankUnranked)
+        runCurrent()
+        assertEquals(1, vm.uiState.value.subjectId)
+    }
+
+    @Test
+    fun `ranking several doesn't count logs ranked meanwhile as left`() = runTest(dispatcher) {
+        coEvery { eloRepository.unrankedIds() } returns listOf(1, 5)
+        coEvery { eloRepository.matchupsNeeded(1) } returns 1
+        // 5 became ranked as 1's opponent
+        coEvery { eloRepository.matchupsNeeded(5) } returns 0
+        opponentsInOrder(second)
+        val vm = viewModel(seed = 1, mode = MatchupMode.RankUnranked)
+        runCurrent()
+        vm.onAction(MatchupAction.Pick(MatchupPick.DRAW))
+        advanceUntilIdle()
+        assertEquals(0, checkNotNull(vm.uiState.value.summary).remaining)
+    }
+
+    @Test
+    fun `ranking several with nothing rankable says so`() = runTest(dispatcher) {
+        coEvery { eloRepository.unrankedIds() } returns emptyList()
+        val vm = viewModel(seed = 0, mode = MatchupMode.RankUnranked)
+        advanceUntilIdle()
+        assertEquals(NoOpponents.NothingToRank, vm.uiState.value.noOpponents)
     }
 }

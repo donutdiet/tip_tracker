@@ -5,6 +5,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.DialogSceneStrategy
+import com.example.tiptracker.ui.features.matchup.MatchupMode
 import com.example.tiptracker.ui.features.matchup.MatchupRoot
 import com.example.tiptracker.ui.features.matchuphistory.MatchupHistoryRoot
 import com.example.tiptracker.ui.features.editlog.EditLogRoot
@@ -15,11 +16,14 @@ import com.example.tiptracker.ui.features.settings.SettingsRoot
 import com.example.tiptracker.ui.tabs.home.HomeRoot
 import com.example.tiptracker.ui.tabs.logs.LogsRoot
 import com.example.tiptracker.ui.tabs.profile.ProfileRoot
+import com.example.tiptracker.ui.tabs.rankings.RankingsRoot
 
 fun EntryProviderScope<NavKey>.tabEntries(
     openLogDetail: (Int) -> Unit,
     openLogSaved: (Int) -> Unit,
     openMap: () -> Unit,
+    openRankUnranked: () -> Unit,
+    isRankingsCovered: () -> Boolean,
     snackbarHostState: SnackbarHostState
 ) {
     entry<TabKey.Logs> {
@@ -33,6 +37,14 @@ fun EntryProviderScope<NavKey>.tabEntries(
         HomeRoot(
             snackbarHostState = snackbarHostState,
             onLogSaved = openLogSaved
+        )
+    }
+
+    entry<TabKey.Rankings> {
+        RankingsRoot(
+            onLogClick = openLogDetail,
+            onRankUnranked = openRankUnranked,
+            isCovered = isRankingsCovered
         )
     }
 
@@ -94,7 +106,17 @@ fun EntryProviderScope<NavKey>.rootEntries(
         metadata = DialogSceneStrategy.dialog(DialogProperties(usePlatformDefaultWidth = false))
     ) { key ->
         MatchupRoot(
-            logId = key.logId,
+            mode = MatchupMode.Calibrate(key.logId),
+            onClose = navigateBack,
+            onOpenLog = openLogDetail
+        )
+    }
+
+    entry<RootKey.RankUnranked>(
+        metadata = DialogSceneStrategy.dialog(DialogProperties(usePlatformDefaultWidth = false))
+    ) {
+        MatchupRoot(
+            mode = MatchupMode.RankUnranked,
             onClose = navigateBack,
             onOpenLog = openLogDetail
         )

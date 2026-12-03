@@ -31,8 +31,11 @@ data class EloConfig(
     val maxWeeklyCredits: Int = 20,
     // The same two logs aren't compared again within this long
     val pairCooldownDays: Int = 30,
-    // Calibration compares a log with up to this many others
+    // A log is ranked after this many matchups (calibration asks for what's missing), or after
+    // one with each other log when there are fewer logs than that
     val calibrationMatchups: Int = 3,
+    // The Rankings list's trend compares each log's rank with this long ago
+    val trendDays: Int = 7,
     // Comparing needs at least this many other logs to pick opponents from
     val minOtherLogsToCompare: Int = 2,
     // The score users see: an S-curve on the Elo that approaches but never reaches the ceiling.
@@ -107,6 +110,15 @@ class Elo(val config: EloConfig = EloConfig()) {
             .shuffled(random)
             .take(count)
     }
+
+    /**
+     * How many matchups make a log ranked when there are [logCount] logs:
+     * [EloConfig.calibrationMatchups], or one with each other log when there aren't that many
+     * others. Matchups as an opponent count too, so no log is left needing opponents it's on
+     * cooldown with.
+     */
+    fun matchupsToRank(logCount: Int): Int =
+        config.calibrationMatchups.coerceAtMost((logCount - 1).coerceAtLeast(1))
 
     /**
      * The score shown for a log at [elo]. Stored and compared as Elo; only shown this way, so

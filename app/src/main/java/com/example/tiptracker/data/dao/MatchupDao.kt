@@ -37,6 +37,10 @@ interface MatchupDao {
     """)
     fun observeRecord(logId: Int): Flow<EloRecord>
 
+    /** Every matchup, for the rankings. */
+    @Query("SELECT * FROM matchup")
+    fun observeAll(): Flow<List<Matchup>>
+
     /** A log's matchups, newest first. */
     @Query("SELECT * FROM matchup WHERE log_a_id = :logId OR log_b_id = :logId ORDER BY created_at DESC, id DESC")
     fun observeForLog(logId: Int): Flow<List<Matchup>>

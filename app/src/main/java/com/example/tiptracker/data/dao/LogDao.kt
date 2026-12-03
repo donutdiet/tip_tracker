@@ -100,15 +100,12 @@ interface LogDao {
     @Query("SELECT * FROM log WHERE elo IS NOT NULL")
     suspend fun getSeededLogs(): List<Log>
 
+    // The rankings: every log with an Elo
+    @Query("SELECT * FROM log WHERE elo IS NOT NULL")
+    fun observeSeededLogs(): Flow<List<Log>>
+
     @Query("SELECT COUNT(*) FROM log")
     fun observeLogCount(): Flow<Int>
-
-    // A log's place among all logs with an Elo, highest first (1 = top), and how many there are
-    @Query("SELECT COUNT(*) + 1 FROM log WHERE elo > (SELECT elo FROM log WHERE id = :logId)")
-    fun observeEloRank(logId: Int): Flow<Int>
-
-    @Query("SELECT COUNT(*) FROM log WHERE elo IS NOT NULL")
-    fun observeSeededCount(): Flow<Int>
 
     // The names and visit dates of the logs with these ids; ids with no log (deleted) are left out
     @Query("SELECT id, restaurant_name AS name, date FROM log WHERE id IN (:ids)")
