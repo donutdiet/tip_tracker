@@ -18,6 +18,7 @@ import com.example.tiptracker.data.model.RankingMatchup
 import com.example.tiptracker.data.model.Rankings
 import com.example.tiptracker.data.model.RankingsList
 import com.example.tiptracker.data.model.UnrankedVisit
+import com.example.tiptracker.data.model.peakElo
 import com.example.tiptracker.data.model.rankLogs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -51,15 +52,20 @@ class EloRepository(
 
     fun observeRankings(): Flow<Rankings> =
         combine(logDao.observeSeededLogs(), matchupDao.observeAll()) { logs, matchups ->
-            rankLogs(
-                logs = logs.map { RankingLog(it.id, checkNotNull(it.elo), it.createdAt) },
-                matchups = matchups.map {
-                    RankingMatchup(it.logAId, it.logBId, it.outcome, it.changeA, it.changeB, it.createdAt)
-                },
-                now = now(),
-                elo = elo
-            )
+            rankLogs(logs = logs.map(::rankingLog), matchups = matchups.map(::rankingMatchup), now = now(), elo = elo)
         }
+
+    /** The highest Elo any log has reached while ranked: the log's id and that display score. */
+    fun observePeakElo(): Flow<Pair<Int, Int>?> =
+        combine(logDao.observeSeededLogs(), matchupDao.observeAll()) { logs, matchups ->
+            peakElo(logs.map(::rankingLog), matchups.map(::rankingMatchup), elo.matchupsToRank(logs.size))
+                ?.let { it.logId to elo.displayScore(it.elo) }
+        }
+
+    private fun rankingLog(log: Log) = RankingLog(log.id, checkNotNull(log.elo), log.createdAt)
+
+    private fun rankingMatchup(m: Matchup) =
+        RankingMatchup(m.logAId, m.logBId, m.outcome, m.changeA, m.changeB, m.createdAt)
 
     /** The Rankings tab's lists: ranked visits with their scores, then unranked ones, newest visit first. */
     fun observeRankingsList(): Flow<RankingsList> =

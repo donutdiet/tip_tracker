@@ -96,6 +96,40 @@ fun rankLogs(logs: List<RankingLog>, matchups: List<RankingMatchup>, now: Long, 
     )
 }
 
+/** The highest Elo a log has reached, and which log. */
+data class PeakElo(val logId: Int, val elo: Double)
+
+/**
+ * The highest Elo any of [logs] has reached while ranked (from its [matchupsToRank]th matchup
+ * on), rebuilt from [matchups]: each log started at its Elo now less all its changes, and each
+ * matchup, in order, added its change. Early swings while a log settles don't count. Logs since
+ * deleted are left out; a tie goes to whichever got there first. Null until a log is ranked.
+ */
+fun peakElo(logs: List<RankingLog>, matchups: List<RankingMatchup>, matchupsToRank: Int): PeakElo? {
+    val totalChanges = mutableMapOf<Int, Double>()
+    for (m in matchups) {
+        totalChanges.merge(m.logAId, m.changeA, Double::plus)
+        totalChanges.merge(m.logBId, m.changeB, Double::plus)
+    }
+    val elos = logs.associate { it.id to it.elo - (totalChanges[it.id] ?: 0.0) }.toMutableMap()
+    val counts = mutableMapOf<Int, Int>()
+    var peak: PeakElo? = null
+    fun apply(logId: Int, change: Double) {
+        val before = elos[logId] ?: return
+        val after = before + change
+        elos[logId] = after
+        val count = counts.merge(logId, 1, Int::plus) ?: 0
+        if (count >= matchupsToRank && (peak == null || after > checkNotNull(peak).elo + ELO_TOLERANCE)) {
+            peak = PeakElo(logId, after)
+        }
+    }
+    for (m in matchups.sortedBy { it.createdAt }) {
+        apply(m.logAId, m.changeA)
+        apply(m.logBId, m.changeB)
+    }
+    return peak
+}
+
 private fun MutableMap<Int, EloRecord>.addResult(logId: Int, wonBy: Boolean, lostBy: Boolean) {
     val record = this[logId] ?: EloRecord()
     this[logId] = when {

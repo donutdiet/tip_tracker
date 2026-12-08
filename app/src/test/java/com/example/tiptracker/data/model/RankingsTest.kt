@@ -87,4 +87,31 @@ class RankingsTest {
         assertEquals(listOf(1, 2, 4, 5), rankings.ranked.map { it.id })
         assertEquals(RankTrend.Moved(0), rankings.ranked.first { it.id == 4 }.trend)
     }
+
+    @Test
+    fun `peak Elo counts only scores reached once ranked, and keeps a record after a fall`() {
+        // Log 1 leapt to 1700 on its first matchup, then settled; log 2 climbed to 1650 once
+        // ranked and has since dropped to 1550
+        val logs = listOf(log(1, 1560.0), log(2, 1550.0), log(3, 1500.0), log(4, 1400.0))
+        val day = TimeUnit.DAYS.toMillis(1)
+        val matchups = listOf(
+            matchup(1, 3, longAgo, changeA = 200.0),
+            matchup(1, 4, longAgo + day, changeA = -100.0),
+            matchup(2, 3, longAgo + 2 * day, changeA = 50.0),
+            matchup(2, 4, longAgo + 3 * day, changeA = 50.0),
+            matchup(2, 1, longAgo + 4 * day, changeA = 50.0, changeB = -40.0),
+            matchup(2, 3, longAgo + 5 * day, changeA = -100.0)
+        )
+        // Log 2 started at 1500: 1550, 1600, 1650 (its 3rd, so ranked), then 1550
+        val peak = peakElo(logs, matchups, matchupsToRank = 3)
+
+        assertEquals(2, peak?.logId)
+        assertEquals(1650.0, checkNotNull(peak).elo, 1e-9)
+    }
+
+    @Test
+    fun `no peak Elo until a log is ranked`() {
+        val logs = listOf(log(1, 1600.0), log(2, 1400.0))
+        assertEquals(null, peakElo(logs, listOf(matchup(1, 2, longAgo, 100.0, -100.0)), matchupsToRank = 3))
+    }
 }

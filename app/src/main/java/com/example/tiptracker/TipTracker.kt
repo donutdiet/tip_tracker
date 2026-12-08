@@ -75,7 +75,7 @@ val appModule = module {
     viewModel { UnrankedViewModel(get()) }
     viewModel { (logId: Int) -> MatchupHistoryViewModel(logId, get(), get()) }
     viewModel { (logId: Int) -> EditLogViewModel(logId, get(), get(), get(), get()) }
-    viewModel { ProfileViewModel(get()) }
+    viewModel { ProfileViewModel(get(), get()) }
     viewModel { (logId: Int) -> LogImageManagerViewModel(logId, get()) }
     viewModel { MapViewModel(get(), get(), get()) }
 }
