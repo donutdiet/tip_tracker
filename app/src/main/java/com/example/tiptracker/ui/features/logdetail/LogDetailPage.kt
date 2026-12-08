@@ -74,7 +74,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -92,6 +91,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil3.compose.SubcomposeAsyncImage
 import com.example.tiptracker.R
 import com.example.tiptracker.ui.components.EloRecordText
+import com.example.tiptracker.ui.components.MatchupProgress
 import com.example.tiptracker.ui.components.FieldLabel
 import com.example.tiptracker.ui.components.PlaceAddress
 import com.example.tiptracker.data.model.BillType
@@ -161,6 +161,7 @@ fun LogDetailPage(
             isRanked = uiState.isRanked,
             eloRank = uiState.eloRank,
             eloRankOf = uiState.eloRankOf,
+            matchupsToRank = uiState.matchupsToRank,
             eloTrend = uiState.eloTrend,
             averageRating = uiState.averageRating,
             logsNeededToCompare = uiState.logsNeededToCompare,
@@ -200,6 +201,7 @@ private fun RatingsCard(
     isRanked: Boolean,
     eloRank: Int?,
     eloRankOf: Int,
+    matchupsToRank: Int,
     eloTrend: EloTrend?,
     averageRating: Double?,
     logsNeededToCompare: Int,
@@ -289,6 +291,10 @@ private fun RatingsCard(
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.weight(1f)
                         )
+                        // Partway to ranked, how far, under "Finish ranking"
+                        if (!ranked) {
+                            MatchupProgress(done = record.matchups, total = matchupsToRank)
+                        }
                         if (ranked && eloTrend != null) {
                             val age = formatAgeShort(eloTrend.since)
                             Text(

@@ -75,6 +75,7 @@ fun MatchupDialog(
     uiState: MatchupUiState,
     onPick: (MatchupPick) -> Unit,
     onNext: () -> Unit,
+    onKeepGoing: () -> Unit,
     onClose: () -> Unit,
     onOpenLog: (Int) -> Unit
 ) {
@@ -92,6 +93,9 @@ fun MatchupDialog(
                 "Ranking needs at least ${reason.minLogs} logs."
             NoOpponents.NothingToRank -> "Nothing to rank" to
                 "Every visit that can be ranked right now is ranked. Try again later, or after logging more visits."
+            is NoOpponents.NothingToMatch -> "Nothing to match up" to
+                "Every close pair of visits has been matched up in the last ${reason.days} days. " +
+                "Try again later, or after logging more visits."
             null -> "Can't compare" to (uiState.errorMessage ?: "Something went wrong. Try again later.")
         }
     }
@@ -135,6 +139,11 @@ fun MatchupDialog(
             Spacer(modifier = Modifier.height(16.dp))
 
             when {
+                summary != null && summary.isSession -> SessionSummary(
+                    summary = summary,
+                    onDone = onClose,
+                    onKeepGoing = onKeepGoing
+                )
                 summary != null -> Summary(
                     summary = summary,
                     onDone = onClose,
@@ -142,7 +151,8 @@ fun MatchupDialog(
                 )
                 top != null && bottom != null -> Choices(
                     round = uiState.round,
-                    rankingId = uiState.subjectId ?: -1,
+                    // Only from the log's own page is one card "This log"; elsewhere both link to their pages
+                    rankingId = uiState.subjectId?.takeIf { uiState.fromLogPage } ?: -1,
                     top = top,
                     bottom = bottom,
                     picked = uiState.picked,
@@ -460,6 +470,71 @@ private fun Summary(summary: MatchupSummary, onDone: () -> Unit, onNext: () -> U
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1
                     )
+                }
+            }
+        } else {
+            Button(
+                onClick = onDone,
+                shape = RoundedCornerShape(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp)
+                    .height(48.dp)
+            ) {
+                Text("Done", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+/**
+ * A Quick match session's results: every visit it moved, biggest moves first, then Keep going
+ * for another round, or a note when no pair is left.
+ */
+@Composable
+private fun SessionSummary(summary: MatchupSummary, onDone: () -> Unit, onKeepGoing: () -> Unit) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        summary.moves.forEachIndexed { index, move ->
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ScoreRow(
+                name = move.name,
+                before = move.before,
+                after = move.after,
+                modifier = Modifier.padding(vertical = 10.dp)
+            )
+        }
+        if (summary.exhausted) {
+            Text(
+                text = "That's every matchup available for now.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        if (summary.canKeepGoing) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDone,
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                ) {
+                    Text("Done", style = MaterialTheme.typography.labelLarge)
+                }
+                Button(
+                    onClick = onKeepGoing,
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier
+                        .weight(2f)
+                        .height(48.dp)
+                ) {
+                    Text("Keep going", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
             }
         } else {

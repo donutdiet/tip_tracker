@@ -17,6 +17,8 @@ data class RankingsUiState(
     val logsNeeded: Int = 0,
     val ranked: List<RankedVisit> = emptyList(),
     val unranked: List<UnrankedVisit> = emptyList(),
+    // How many matchups make a log ranked
+    val matchupsToRank: Int = 0,
     val errorMessage: String? = null
 )
 
@@ -31,7 +33,8 @@ class RankingsViewModel(eloRepository: EloRepository) : ViewModel() {
             isLoading = false,
             logsNeeded = logsNeeded,
             ranked = list.ranked,
-            unranked = list.unranked
+            unranked = list.unranked,
+            matchupsToRank = list.matchupsToRank
         )
     }
         .catch { e ->

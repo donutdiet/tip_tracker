@@ -36,6 +36,8 @@ data class EloConfig(
     val calibrationMatchups: Int = 3,
     // The Rankings list's trend compares each log's rank with this long ago
     val trendDays: Int = 7,
+    // A Quick match session asks this many matchups, then offers as many more
+    val quickMatchRounds: Int = 5,
     // Comparing needs at least this many other logs to pick opponents from
     val minOtherLogsToCompare: Int = 2,
     // The score users see: an S-curve on the Elo that approaches but never reaches the ceiling.
@@ -94,21 +96,23 @@ class Elo(val config: EloConfig = EloConfig()) {
     /**
      * Up to [count] opponents for a log at [elo], chosen at random among the candidates closest
      * to it: close enough that the result isn't a foregone conclusion, random enough that the
-     * same few aren't always picked. The caller leaves out the log itself and pairs on cooldown.
+     * same few aren't always picked. Among those closest, any that are [preferred] come first.
+     * The caller leaves out the log itself and pairs on cooldown.
      */
     fun <T> pickOpponents(
         elo: Double,
         candidates: List<T>,
         eloOf: (T) -> Double,
         count: Int,
-        random: Random = Random
+        random: Random = Random,
+        preferred: (T) -> Boolean = { false }
     ): List<T> {
         val poolSize = maxOf(count * OPPONENT_POOL_FACTOR, MIN_OPPONENT_POOL)
-        return candidates
+        val pool = candidates
             .sortedBy { abs(eloOf(it) - elo) }
             .take(poolSize)
-            .shuffled(random)
-            .take(count)
+        val (first, rest) = pool.partition(preferred)
+        return (first.shuffled(random) + rest.shuffled(random)).take(count)
     }
 
     /**

@@ -19,6 +19,8 @@ import org.koin.androidx.compose.koinViewModel
 fun RankingsRoot(
     onLogClick: (Int) -> Unit,
     onRankUnranked: () -> Unit,
+    onOpenUnranked: () -> Unit,
+    onQuickMatch: () -> Unit,
     isCovered: () -> Boolean,
     viewModel: RankingsViewModel = koinViewModel()
 ) {
@@ -38,7 +40,13 @@ fun RankingsRoot(
         }
         shown = live
     }
-    RankingsPage(uiState = shown, onLogClick = onLogClick, onRankUnranked = onRankUnranked)
+    RankingsPage(
+        uiState = shown,
+        onLogClick = onLogClick,
+        onRankUnranked = onRankUnranked,
+        onOpenUnranked = onOpenUnranked,
+        onQuickMatch = onQuickMatch
+    )
 }
 
 // About as long as a dialog takes to close

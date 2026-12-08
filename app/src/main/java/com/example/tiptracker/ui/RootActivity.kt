@@ -40,7 +40,6 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.DialogSceneStrategy
-import androidx.navigation3.scene.Scene
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import com.example.tiptracker.ui.navigation.Navigator
 import com.example.tiptracker.ui.navigation.NavigationState
@@ -72,8 +71,12 @@ fun RootActivity() {
             openLogSaved = { navigator.onLogSaved(it) },
             openMap = { navigator.openFullscreen(RootKey.Map) },
             openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
-            // Its matchup dialog is open over it
-            isRankingsCovered = { navigationState.rootBackStack.lastOrNull() == RootKey.RankUnranked },
+            openUnranked = { navigator.openFullscreen(RootKey.Unranked) },
+            openQuickMatch = { navigator.openFullscreen(RootKey.QuickMatch) },
+            // One of its matchup dialogs is open over it
+            isRankingsCovered = {
+                navigationState.rootBackStack.lastOrNull().let { it == RootKey.RankUnranked || it == RootKey.QuickMatch }
+            },
             snackbarHostState =  navigationState.snackBarHostState
         )
     }
@@ -106,7 +109,8 @@ fun RootActivity() {
             openImageManager = { navigator.openFullscreen(RootKey.LogImageManager(it)) },
             openLogDetail = { navigator.openFullscreen(RootKey.LogDetail(it)) },
             openMatchup = { navigator.openFullscreen(RootKey.Matchup(it)) },
-            openMatchupHistory = { navigator.openFullscreen(RootKey.MatchupHistory(it)) }
+            openMatchupHistory = { navigator.openFullscreen(RootKey.MatchupHistory(it)) },
+            openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) }
         )
     }
 

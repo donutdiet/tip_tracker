@@ -22,6 +22,10 @@ import kotlinx.serialization.Serializable
 
     @Serializable data object RankUnranked : RootKey
 
+    @Serializable data object QuickMatch : RootKey
+
+    @Serializable data object Unranked : RootKey
+
     @Serializable data class MatchupHistory(val logId: Int) : RootKey
 }
 

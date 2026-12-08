@@ -47,17 +47,28 @@ fun formatDateNumeric(dateString: String): String = try {
 }
 
 // How long ago [millis] was, briefly: "today", "5d", "2w", "3mo", "2yr"
-fun formatAgeShort(millis: Long, now: Long = System.currentTimeMillis()): String {
-    val days = ChronoUnit.DAYS.between(
+fun formatAgeShort(millis: Long, now: Long = System.currentTimeMillis()): String = ageShort(
+    ChronoUnit.DAYS.between(
         java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).toLocalDate(),
         java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-    ).coerceAtLeast(0)
+    )
+)
+
+// How long ago the yyyy-MM-dd [dateString] was, the same way: "today", "5d", "2w", "3mo", "2yr"
+fun formatDateAgeShort(dateString: String, today: LocalDate = LocalDate.now()): String = try {
+    ageShort(ChronoUnit.DAYS.between(LocalDate.parse(dateString), today))
+} catch (_: Exception) {
+    dateString
+}
+
+private fun ageShort(days: Long): String {
+    val d = days.coerceAtLeast(0)
     return when {
-        days == 0L -> "today"
-        days < 14 -> "${days}d"
-        days < 60 -> "${days / 7}w"
-        days < 365 -> "${days / 30}mo"
-        else -> "${days / 365}yr"
+        d == 0L -> "today"
+        d < 14 -> "${d}d"
+        d < 60 -> "${d / 7}w"
+        d < 365 -> "${d / 30}mo"
+        else -> "${d / 365}yr"
     }
 }
 

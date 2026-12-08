@@ -81,7 +81,8 @@ class EloRepository(
                 unranked = rankings.unrankedIds
                     .mapNotNull { byId[it] }
                     .sortedWith(compareByDescending<Log> { it.date }.thenByDescending { it.id })
-                    .map { UnrankedVisit(it.id, it.restaurantName, it.date, rankings.records[it.id] ?: EloRecord()) }
+                    .map { UnrankedVisit(it.id, it.restaurantName, it.date, rankings.records[it.id]?.matchups ?: 0) },
+                matchupsToRank = rankings.matchupsToRank
             )
         }
 
@@ -91,7 +92,8 @@ class EloRepository(
         EloStanding(
             isRanked = ranked != null,
             rank = ranked?.rank,
-            rankedCount = rankings.ranked.size
+            rankedCount = rankings.ranked.size,
+            matchupsToRank = rankings.matchupsToRank
         )
     }
 
@@ -134,17 +136,61 @@ class EloRepository(
 
     /**
      * An opponent for [logId]: a log close to it in Elo, chosen at random among the closest, not
-     * on cooldown with it and not in [exclude] (e.g. those already faced in this session). Null
-     * when there's none.
+     * on cooldown with it and not in [exclude] (e.g. those already faced in this session). Among
+     * the closest, ranked logs come first: an unranked log's score is still a guess from its
+     * rating. Null when there's none.
      */
     suspend fun pickOpponent(logId: Int, exclude: Set<Int> = emptySet(), random: Random = Random): Log? {
         val subjectElo = logDao.findLog(logId)?.elo ?: return null
         val onCooldown = opponentsOnCooldown(logId)
+        val ranked = observeRankings().first().ranked.mapTo(HashSet()) { it.id }
         val candidates = logDao.getSeededLogs().filter {
             it.id != logId && it.id !in onCooldown && it.id !in exclude
         }
-        return elo.pickOpponents(subjectElo, candidates, { checkNotNull(it.elo) }, count = 1, random).firstOrNull()
+        return elo.pickOpponents(
+            elo = subjectElo,
+            candidates = candidates,
+            eloOf = { checkNotNull(it.elo) },
+            count = 1,
+            random = random,
+            preferred = { it.id in ranked }
+        ).firstOrNull()
     }
+
+    /**
+     * A pair for Quick match: first the log that most needs a matchup (unranked first, then the
+     * longest since its last matchup, then the fewest matchups), then an opponent for it as
+     * [pickOpponent] picks. Logs in [exclude] (those already in this session) are left out while
+     * any other pair is possible, so a session spreads across the list. Null when no pair is
+     * allowed at all (every close pair matched within the cooldown).
+     */
+    suspend fun quickMatchPair(exclude: Set<Int>, random: Random = Random): Pair<Log, Log>? {
+        val rankings = observeRankings().first()
+        val ranked = rankings.ranked.mapTo(HashSet()) { it.id }
+        val lastMatched = mutableMapOf<Int, Long>()
+        matchupDao.observeAll().first().forEach { m ->
+            lastMatched.merge(m.logAId, m.createdAt, ::maxOf)
+            lastMatched.merge(m.logBId, m.createdAt, ::maxOf)
+        }
+        val byNeed = logDao.getSeededLogs().sortedWith(
+            compareBy<Log>(
+                { it.id in ranked },
+                { lastMatched[it.id] ?: 0L },
+                { rankings.records[it.id]?.matchups ?: 0 }
+            )
+        )
+        for (left in listOf(exclude, emptySet())) {
+            for (first in byNeed) {
+                if (first.id in left) continue
+                val opponent = pickOpponent(first.id, exclude = left, random = random) ?: continue
+                return first to opponent
+            }
+        }
+        return null
+    }
+
+    /** How many matchups a Quick match session asks at a time. */
+    val quickMatchRounds: Int get() = elo.config.quickMatchRounds
 
     @OptIn(ExperimentalCoroutinesApi::class)
     fun observeHistory(logId: Int): Flow<List<MatchupHistoryEntry>> =

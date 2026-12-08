@@ -96,6 +96,22 @@ class EloTest {
     }
 
     @Test
+    fun `preferred opponents come first, but only among the closest`() {
+        // Close ones; only 1510 is preferred. 3000 is preferred too, but far outside the pool
+        val candidates = listOf(1490.0, 1500.0, 1505.0, 1510.0, 1520.0, 1530.0, 3000.0)
+        repeat(10) { seed ->
+            val picked = elo.pickOpponents(
+                1500.0, candidates, { it }, count = 1, random = Random(seed),
+                preferred = { it == 1510.0 || it == 3000.0 }
+            )
+            assertEquals(listOf(1510.0), picked)
+        }
+        // With none preferred close by, it falls back to the closest
+        val fallback = elo.pickOpponents(1500.0, candidates, { it }, count = 1, preferred = { it == 3000.0 })
+        assertTrue(fallback.single() in 1490.0..1530.0)
+    }
+
+    @Test
     fun `scores put an average log near 2,500 and the top tenth near 6,000`() {
         assertEquals(2500.0, elo.displayScore(1500.0).toDouble(), 5.0)
         // A log seeded at the 90th percentile of the user's ratings

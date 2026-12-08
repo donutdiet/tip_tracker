@@ -13,6 +13,7 @@ import com.example.tiptracker.ui.features.logdetail.LogDetailRoot
 import com.example.tiptracker.ui.features.logimagemanager.LogImageManagerRoot
 import com.example.tiptracker.ui.features.map.MapRoot
 import com.example.tiptracker.ui.features.settings.SettingsRoot
+import com.example.tiptracker.ui.features.unranked.UnrankedRoot
 import com.example.tiptracker.ui.tabs.home.HomeRoot
 import com.example.tiptracker.ui.tabs.logs.LogsRoot
 import com.example.tiptracker.ui.tabs.profile.ProfileRoot
@@ -23,6 +24,8 @@ fun EntryProviderScope<NavKey>.tabEntries(
     openLogSaved: (Int) -> Unit,
     openMap: () -> Unit,
     openRankUnranked: () -> Unit,
+    openUnranked: () -> Unit,
+    openQuickMatch: () -> Unit,
     isRankingsCovered: () -> Boolean,
     snackbarHostState: SnackbarHostState
 ) {
@@ -44,6 +47,8 @@ fun EntryProviderScope<NavKey>.tabEntries(
         RankingsRoot(
             onLogClick = openLogDetail,
             onRankUnranked = openRankUnranked,
+            onOpenUnranked = openUnranked,
+            onQuickMatch = openQuickMatch,
             isCovered = isRankingsCovered
         )
     }
@@ -64,6 +69,7 @@ fun EntryProviderScope<NavKey>.rootEntries(
     openLogDetail: (Int) -> Unit,
     openMatchup: (Int) -> Unit,
     openMatchupHistory: (Int) -> Unit,
+    openRankUnranked: () -> Unit,
     snackbarHostState: SnackbarHostState
 ) {
     entry<RootKey.Settings> {
@@ -117,6 +123,24 @@ fun EntryProviderScope<NavKey>.rootEntries(
     ) {
         MatchupRoot(
             mode = MatchupMode.RankUnranked,
+            onClose = navigateBack,
+            onOpenLog = openLogDetail
+        )
+    }
+
+    entry<RootKey.Unranked> {
+        UnrankedRoot(
+            onBack = navigateBack,
+            onOpenLog = openLogDetail,
+            onRankAll = openRankUnranked
+        )
+    }
+
+    entry<RootKey.QuickMatch>(
+        metadata = DialogSceneStrategy.dialog(DialogProperties(usePlatformDefaultWidth = false))
+    ) {
+        MatchupRoot(
+            mode = MatchupMode.QuickMatch,
             onClose = navigateBack,
             onOpenLog = openLogDetail
         )

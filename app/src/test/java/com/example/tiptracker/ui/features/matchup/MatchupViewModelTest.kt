@@ -59,6 +59,7 @@ class MatchupViewModelTest {
         every { pairCooldownDays } returns 30
         every { minLogsToCompare } returns 3
         coEvery { matchupsNeeded(any()) } returns 3
+        every { quickMatchRounds } returns 2
         coEvery { recordMatchup(any(), any(), any(), any()) } answers {
             Matchup(
                 logAId = firstArg(), logBId = secondArg(), outcome = thirdArg(),
@@ -230,5 +231,50 @@ class MatchupViewModelTest {
         val vm = viewModel(seed = 0, mode = MatchupMode.RankUnranked)
         advanceUntilIdle()
         assertEquals(NoOpponents.NothingToRank, vm.uiState.value.noOpponents)
+    }
+
+    @Test
+    fun `quick match plays its rounds, saves them as Quick match, and can keep going`() = runTest(dispatcher) {
+        coEvery { eloRepository.quickMatchPair(any(), any()) } returnsMany listOf(
+            subject to opponents[0],
+            opponents[1] to opponents[2],
+            second to opponents[0]
+        )
+        val vm = viewModel(seed = 1, mode = MatchupMode.QuickMatch)
+        runCurrent()
+        // Neither side is the log being ranked
+        assertEquals(null, vm.uiState.value.subjectId)
+        repeat(2) {
+            vm.onAction(MatchupAction.Pick(MatchupPick.DRAW))
+            advanceUntilIdle()
+        }
+        coVerify { eloRepository.recordMatchup(1, 2, MatchupOutcome.DRAW, MatchupSource.AUTO) }
+        coVerify { eloRepository.recordMatchup(3, 4, MatchupOutcome.DRAW, MatchupSource.AUTO) }
+        val summary = checkNotNull(vm.uiState.value.summary)
+        assertTrue(summary.isSession)
+        assertEquals(setOf("Log 1", "Log 2", "Log 3", "Log 4"), summary.moves.map { it.name }.toSet())
+        assertTrue(summary.canKeepGoing)
+
+        vm.onAction(MatchupAction.KeepGoing)
+        runCurrent()
+        assertEquals(null, vm.uiState.value.summary)
+        assertEquals(1, vm.uiState.value.round)
+    }
+
+    @Test
+    fun `quick match ends early when no pair is left, and says so with none at all`() = runTest(dispatcher) {
+        coEvery { eloRepository.quickMatchPair(any(), any()) } returnsMany listOf(subject to opponents[0], null)
+        val vm = viewModel(seed = 1, mode = MatchupMode.QuickMatch)
+        runCurrent()
+        vm.onAction(MatchupAction.Pick(MatchupPick.DRAW))
+        advanceUntilIdle()
+        val summary = checkNotNull(vm.uiState.value.summary)
+        assertTrue(summary.exhausted)
+        assertEquals(false, summary.canKeepGoing)
+
+        coEvery { eloRepository.quickMatchPair(any(), any()) } returns null
+        val none = viewModel(seed = 1, mode = MatchupMode.QuickMatch)
+        advanceUntilIdle()
+        assertEquals(NoOpponents.NothingToMatch(30), none.uiState.value.noOpponents)
     }
 }

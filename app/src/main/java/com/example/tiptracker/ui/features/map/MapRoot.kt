@@ -47,8 +47,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -94,10 +92,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.example.tiptracker.R
 import com.example.tiptracker.data.repository.PlaceDetails
+import com.example.tiptracker.ui.components.ListCard
 import com.example.tiptracker.ui.components.PlaceAddress
 import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.data.model.MapPlace
-import com.example.tiptracker.ui.theme.titleMediumMono
 import com.example.tiptracker.utils.formatCurrency
 import com.example.tiptracker.utils.currentLocale
 import com.example.tiptracker.utils.formatDateNumeric
@@ -806,16 +804,7 @@ private fun PlaceSummary(place: MapPlace, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun VisitRow(log: Log, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.card,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(4.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    ListCard(onClick = onClick) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 12.dp)

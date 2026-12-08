@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -63,22 +64,35 @@ data class MatchupRecap(
 
 /**
  * Where the log being ranked ended up, and the other visits it moved. When ranking several,
- * [remaining] is how many are left after it.
+ * [remaining] is how many are left after it. For a Quick match session ([isSession]), instead
+ * every visit it moved ([moves], biggest moves first), whether another round of matchups can
+ * follow, and whether it ended early for want of pairs ([exhausted]).
  */
 data class MatchupSummary(
-    val name: String,
-    val startScore: Int,
-    val score: Int,
-    val recaps: List<MatchupRecap>,
-    val remaining: Int = 0
+    val name: String = "",
+    val startScore: Int = 0,
+    val score: Int = 0,
+    val recaps: List<MatchupRecap> = emptyList(),
+    val remaining: Int = 0,
+    val isSession: Boolean = false,
+    val moves: List<VisitMove> = emptyList(),
+    val canKeepGoing: Boolean = false,
+    val exhausted: Boolean = false
 ) {
     val change: Int get() = score - startScore
+}
+
+/** How one visit's Elo score moved over a Quick match session. */
+data class VisitMove(val name: String, val before: Int, val after: Int) {
+    val change: Int get() = after - before
 }
 
 data class MatchupUiState(
     val isLoading: Boolean = true,
     // The log being ranked
     val subjectId: Int? = null,
+    // Opened from the log's own page, so its card says "This log" rather than linking to it
+    val fromLogPage: Boolean = false,
     // The pair being compared, kept up to date if either log is edited meanwhile. Which one is
     // the log being ranked varies, so position isn't a cue.
     val top: MatchupLog? = null,
@@ -102,13 +116,21 @@ sealed interface NoOpponents {
 
     /** Ranking every unranked log, none could be ranked: there are none, or none have opponents now. */
     data object NothingToRank : NoOpponents
+
+    /** Quick match found no pair: every close pair was matched within the last [days] days. */
+    data class NothingToMatch(val days: Int) : NoOpponents
 }
 
-/** What the matchup dialog ranks: one log, or every log not ranked yet, one after another. */
+/**
+ * What the matchup dialog does: rank one log, rank every log not ranked yet one after another, or
+ * a Quick match session where it picks both sides.
+ */
 sealed interface MatchupMode {
     data class Calibrate(val logId: Int) : MatchupMode
 
     data object RankUnranked : MatchupMode
+
+    data object QuickMatch : MatchupMode
 }
 
 sealed interface MatchupAction {
@@ -116,12 +138,16 @@ sealed interface MatchupAction {
 
     /** From a log's results, on to the next log not ranked yet. */
     data object Next : MatchupAction
+
+    /** From a Quick match session's results, another round of matchups. */
+    data object KeepGoing : MatchupAction
 }
 
 /**
  * Calibration: compares a log with others close to it in Elo, one pair at a time, for as many
  * matchups as it still needs to be ranked. Ranking every unranked log does the same for each in
- * turn. Each answer is saved as it's given, so leaving partway keeps it.
+ * turn. Quick match picks both sides of each pair, a few at a time. Each answer is saved as it's
+ * given, so leaving partway keeps it.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class MatchupViewModel(
@@ -145,6 +171,10 @@ class MatchupViewModel(
     private var startScore = 0
     private val faced = mutableSetOf<Int>()
     private val recaps = mutableListOf<MatchupRecap>()
+    // Quick match: the logs in this session so far, and how each one's score moved
+    private val inSession = mutableSetOf<Int>()
+    private val moves = LinkedHashMap<Int, VisitMove>()
+    private val quickMatch get() = mode == MatchupMode.QuickMatch
 
     // The pair on screen as (top, bottom) log ids; observed so edits made from a visit's page
     // (opened via Details) show on return
@@ -159,6 +189,7 @@ class MatchupViewModel(
                 when (mode) {
                     is MatchupMode.Calibrate -> queue += mode.logId
                     MatchupMode.RankUnranked -> queue += eloRepository.unrankedIds()
+                    MatchupMode.QuickMatch -> return@launch startQuickRounds()
                 }
                 startNextLog()
             } catch (e: Exception) {
@@ -188,7 +219,18 @@ class MatchupViewModel(
             MatchupAction.Next -> if (_uiState.value.summary != null) {
                 viewModelScope.launch { startNextLog() }
             }
+            MatchupAction.KeepGoing -> if (_uiState.value.summary?.canKeepGoing == true) {
+                viewModelScope.launch { startQuickRounds() }
+            }
         }
+    }
+
+    // A round of Quick match: the next few pairs, its results adding to the session's
+    private suspend fun startQuickRounds() {
+        rounds = eloRepository.quickMatchRounds
+        pair.value = null
+        _uiState.value = MatchupUiState()
+        nextPair()
     }
 
     // Starts on the next log in the queue that still needs matchups. Ranking every unranked
@@ -217,7 +259,7 @@ class MatchupViewModel(
             faced.clear()
             recaps.clear()
             pair.value = null
-            _uiState.value = MatchupUiState(subjectId = id)
+            _uiState.value = MatchupUiState(subjectId = id, fromLogPage = mode is MatchupMode.Calibrate)
             if (nextPair()) return
         }
     }
@@ -228,6 +270,11 @@ class MatchupViewModel(
     // A log in the pair was deleted from its page meanwhile: another opponent takes its place.
     // If it was the log being ranked, ranking several moves on; ranking one has nothing left.
     private suspend fun onDeleted(deletedId: Int) {
+        if (quickMatch) {
+            // Either side: another pair takes its place
+            if (_uiState.value.picked == null) nextPair(sameRound = true)
+            return
+        }
         if (deletedId == logId) {
             pair.value = null
             if (mode == MatchupMode.RankUnranked) {
@@ -246,6 +293,7 @@ class MatchupViewModel(
      * leaves the caller to skip it.
      */
     private suspend fun nextPair(sameRound: Boolean = false): Boolean {
+        if (quickMatch) return nextQuickPair(sameRound)
         val round = _uiState.value.round
         val opponent = if (sameRound || round < rounds) eloRepository.pickOpponent(logId, exclude = faced, random) else null
         if (opponent == null) {
@@ -263,13 +311,42 @@ class MatchupViewModel(
             return true
         }
         faced += opponent.id
-        val ids = if (random.nextBoolean()) PairIds(logId, opponent.id) else PairIds(opponent.id, logId)
+        return showPair(opponent.id, sameRound)
+    }
+
+    // Quick match: the next pair the repository picks, or the results once the rounds are done or
+    // no pair is left
+    private suspend fun nextQuickPair(sameRound: Boolean): Boolean {
+        val round = _uiState.value.round
+        val wanted = sameRound || round < rounds
+        val next = if (wanted) eloRepository.quickMatchPair(exclude = inSession, random = random) else null
+        if (next == null) {
+            if (round == 0 && moves.isEmpty()) {
+                _uiState.update {
+                    it.copy(isLoading = false, noOpponents = NoOpponents.NothingToMatch(eloRepository.pairCooldownDays))
+                }
+            } else {
+                finish(exhausted = wanted)
+            }
+            return true
+        }
+        val (first, opponent) = next
+        logId = first.id
+        inSession += first.id
+        inSession += opponent.id
+        return showPair(opponent.id, sameRound)
+    }
+
+    // Shows [logId] against [opponentId], in random order so position isn't a cue
+    private suspend fun showPair(opponentId: Int, sameRound: Boolean): Boolean {
+        val round = _uiState.value.round
+        val ids = if (random.nextBoolean()) PairIds(logId, opponentId) else PairIds(opponentId, logId)
         // Shown straight away; observing the pair then keeps it current
         val top = observe(ids.top).first()
         val bottom = observe(ids.bottom).first()
         if (top == null || bottom == null) {
             // Deleted in the moment since it was picked: the log being ranked ends it, another opponent doesn't
-            if (top?.id != logId && bottom?.id != logId) onDeleted(logId) else return nextPair(sameRound)
+            if (!quickMatch && top?.id != logId && bottom?.id != logId) onDeleted(logId) else return nextPair(sameRound)
             return true
         }
         _uiState.update {
@@ -308,7 +385,8 @@ class MatchupViewModel(
         _uiState.update { it.copy(picked = pick, errorMessage = null) }
         viewModelScope.launch {
             try {
-                val matchup = eloRepository.recordMatchup(logId, opponent.id, outcome, MatchupSource.CALIBRATION)
+                val source = if (quickMatch) MatchupSource.AUTO else MatchupSource.CALIBRATION
+                val matchup = eloRepository.recordMatchup(logId, opponent.id, outcome, source)
                 fun scoreAndChange(before: Double, change: Double): Pair<Int, Int> {
                     val after = elo.displayScore(before + change)
                     return after to after - elo.displayScore(before)
@@ -316,6 +394,9 @@ class MatchupViewModel(
                 val (subjectScore, subjectChange) = scoreAndChange(matchup.eloABefore, matchup.changeA)
                 val (opponentScore, opponentChange) = scoreAndChange(matchup.eloBBefore, matchup.changeB)
                 rankedAny = true
+                val subject = if (onTop) top else bottom
+                addMove(subject.id, subject.name, subjectScore - subjectChange, subjectScore)
+                addMove(opponent.id, opponent.name, opponentScore - opponentChange, opponentScore)
                 recaps += MatchupRecap(
                     opponentName = opponent.name,
                     outcome = outcome,
@@ -342,8 +423,30 @@ class MatchupViewModel(
         }
     }
 
-    private suspend fun finish() {
+    // Over a session a visit keeps its score from before its first matchup, and takes its latest
+    private fun addMove(id: Int, name: String, before: Int, after: Int) {
+        moves[id] = moves[id]?.copy(name = name, after = after) ?: VisitMove(name, before, after)
+    }
+
+    private suspend fun finish(exhausted: Boolean = false) {
         pair.value = null
+        if (quickMatch) {
+            _uiState.update {
+                it.copy(
+                    top = null,
+                    bottom = null,
+                    picked = null,
+                    result = null,
+                    summary = MatchupSummary(
+                        isSession = true,
+                        moves = moves.values.sortedByDescending { move -> abs(move.change) },
+                        canKeepGoing = !exhausted,
+                        exhausted = exhausted
+                    )
+                )
+            }
+            return
+        }
         val log = logRepository.getLogById(logId).first()
         val score = log?.elo?.let(elo::displayScore) ?: startScore
         // Those still needing matchups; ones ranked meanwhile as opponents don't count

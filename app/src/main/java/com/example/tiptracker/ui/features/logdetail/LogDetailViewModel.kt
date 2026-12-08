@@ -54,6 +54,8 @@ data class LogDetailUiState(
     val isRanked: Boolean = false,
     val eloRank: Int? = null,
     val eloRankOf: Int = 0,
+    // How many matchups make it ranked, for its progress until then
+    val matchupsToRank: Int = 0,
     val eloTrend: EloTrend? = null,
     // The user's average rating, marked on the rating's track
     val averageRating: Double? = null,
@@ -165,6 +167,7 @@ class LogDetailViewModel(
             isRanked = info.standing.isRanked,
             eloRank = info.standing.rank,
             eloRankOf = info.standing.rankedCount,
+            matchupsToRank = info.standing.matchupsToRank,
             eloTrend = info.trend,
             averageRating = info.averageRating
         )

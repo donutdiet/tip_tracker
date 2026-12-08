@@ -1,43 +1,27 @@
 package com.example.tiptracker.ui.tabs.logs
 
-import com.example.tiptracker.ui.components.IconStat
-import com.example.tiptracker.ui.components.ListCard
-import com.example.tiptracker.ui.theme.floating
+import com.example.tiptracker.ui.components.FLOATING_PILL_CLEARANCE
+import com.example.tiptracker.ui.components.FloatingPill
+import com.example.tiptracker.ui.components.LogCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.tiptracker.R
 import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.ui.theme.TipTrackerTheme
-import com.example.tiptracker.ui.theme.titleMediumMono
-import com.example.tiptracker.utils.formatCurrency
-import com.example.tiptracker.utils.formatDateForDisplay
-import com.example.tiptracker.utils.formatTipPercent
 
 @Composable
 fun LogsListPage(
@@ -78,102 +62,21 @@ fun LogsListPage(
                         start = 16.dp,
                         end = 16.dp,
                         top = 4.dp,
-                        bottom = MAP_BUTTON_CLEARANCE
+                        bottom = FLOATING_PILL_CLEARANCE
                     ),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(uiState.logs, key = { it.id }) { log ->
-                        LogItem(
-                            log = log,
-                            onLogItemClick = { onLogClick(log.id) }
-                        )
+                        LogCard(log = log, onClick = { onLogClick(log.id) })
                     }
                 }
-                MapButton(
+                FloatingPill(
+                    text = "Map",
+                    icon = R.drawable.map,
                     onClick = onOpenMap,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 16.dp)
-                )
-            }
-        }
-    }
-}
-
-/** A floating pill that opens the map of the user's places, styled like Google Maps' buttons. */
-@Composable
-private fun MapButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.floating,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 6.dp,
-        modifier = modifier
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.map),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Map", style = MaterialTheme.typography.labelLarge)
-        }
-    }
-}
-
-// The Map button's height plus its margin, with a little extra
-private val MAP_BUTTON_CLEARANCE = 80.dp
-
-@Composable
-private fun LogItem(
-    log: Log,
-    onLogItemClick: () -> Unit
-) {
-    ListCard(onClick = onLogItemClick) {
-        Column(
-            modifier = Modifier.padding(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = log.restaurantName,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp)
-                )
-                Text(
-                    text = "$${formatCurrency(log.total)}",
-                    style = MaterialTheme.typography.titleMediumMono
-                )
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    IconStat(R.drawable.person, "${log.partySize}")
-                    IconStat(R.drawable.star, "${log.rating}")
-                    IconStat(R.drawable.hand_meal, "${formatTipPercent(log.tipPercent)}%")
-                }
-                Text(
-                    text = formatDateForDisplay(log.date),
-                    style = MaterialTheme.typography.labelMedium
                 )
             }
         }

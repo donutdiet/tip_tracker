@@ -162,6 +162,19 @@ class EloDataTest {
     }
 
     @Test
+    fun quickMatchStartsWithAnUnrankedLogAndPrefersRankedOpponents() = runBlocking {
+        val repository = EloRepository(logDao, matchupDao, elo)
+        val ids = (1..5).map { logDao.insertSeededLog(log("L$it", 7.0), elo).toInt() }
+        // The first four play each other: 3 matchups each, all ranked; the fifth is new
+        for (i in 0 until 4) for (j in i + 1 until 4) {
+            matchupDao.recordMatchup(ids[i], ids[j], MatchupOutcome.DRAW, MatchupSource.CALIBRATION, elo, now = 1L)
+        }
+        val (first, opponent) = checkNotNull(repository.quickMatchPair(exclude = emptySet()))
+        assertEquals(ids[4], first.id)
+        assertTrue(opponent.id in ids.take(4))
+    }
+
+    @Test
     fun aMatchupMovesBothLogsAndIsRecorded() = runBlocking {
         val a = logDao.insertSeededLog(log("A", 7.0), elo).toInt()
         val b = logDao.insertSeededLog(log("B", 7.0), elo).toInt()
