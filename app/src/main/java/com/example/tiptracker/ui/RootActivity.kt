@@ -70,6 +70,7 @@ fun RootActivity() {
             openLogDetail = { navigator.openFullscreen(RootKey.LogDetail(it)) },
             openLogSaved = { navigator.onLogSaved(it) },
             openMap = { navigator.openFullscreen(RootKey.Map) },
+            openNewLog = { navigator.switchTab(TabKey.Home) },
             openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
             openUnranked = { navigator.openFullscreen(RootKey.Unranked) },
             openQuickMatch = { navigator.openFullscreen(RootKey.QuickMatch) },

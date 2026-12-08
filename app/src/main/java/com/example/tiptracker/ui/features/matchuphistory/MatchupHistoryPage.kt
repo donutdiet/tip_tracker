@@ -41,6 +41,8 @@ import com.example.tiptracker.utils.formatDayLabel
 import com.example.tiptracker.utils.formatScore
 import java.time.Instant
 import java.time.ZoneId
+import com.example.tiptracker.ui.components.IconMessage
+import com.example.tiptracker.R
 
 /**
  * A log's matchups: its Elo score and record, then each matchup newest first under the day it
@@ -58,7 +60,14 @@ fun MatchupHistoryPage(
             CircularProgressIndicator()
         }
         uiState.errorMessage != null -> Message(checkNotNull(uiState.errorMessage), fill)
-        uiState.entries.isEmpty() -> Message("No matchups yet.", fill)
+        uiState.entries.isEmpty() -> Box(contentAlignment = Alignment.Center, modifier = fill) {
+            IconMessage(
+                icon = R.drawable.swords,
+                title = "No matchups yet",
+                text = "This visit's matchups show up here, newest first.",
+                modifier = Modifier.padding(horizontal = 32.dp)
+            )
+        }
         else -> {
             val resultWidth = resultColumnWidth()
             val locale = currentLocale()

@@ -35,7 +35,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.core.animateFloatAsState
 import com.example.tiptracker.ui.theme.floating
 import com.example.tiptracker.ui.components.FLOATING_PILL_CLEARANCE
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.border
 import com.example.tiptracker.utils.formatDateAgeShort
@@ -95,6 +94,9 @@ import com.example.tiptracker.utils.currentLocale
 import com.example.tiptracker.utils.formatDateForDisplay
 import com.example.tiptracker.utils.formatScore
 import kotlin.math.abs
+import com.example.tiptracker.ui.components.EmptyState
+import com.example.tiptracker.ui.components.EmptyStateSketchWidth
+import com.example.tiptracker.ui.components.SketchBar
 
 /**
  * The standings: ranked visits by Elo score, the top three outlined in gold, silver and bronze,
@@ -369,10 +371,7 @@ private fun RankingsList(uiState: RankingsUiState, onLogClick: (Int) -> Unit) {
     }
 }
 
-/**
- * The tab with nothing to show yet: a sketch of the podium to come, a title and a line or two,
- * then optionally a short [note] and a button. Sets the style for the app's empty states.
- */
+/** The tab with nothing to show yet, in the app's empty-state style, over a sketch of the standings. */
 @Composable
 private fun RankingsEmptyState(
     title: String,
@@ -381,54 +380,15 @@ private fun RankingsEmptyState(
     action: String? = null,
     onAction: () -> Unit = {}
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 40.dp)
-    ) {
-        PodiumSketch()
-        Spacer(modifier = Modifier.height(28.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        if (action != null) {
-            Spacer(modifier = Modifier.height(24.dp))
-            Button(
-                onClick = onAction,
-                shape = RoundedCornerShape(4.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.swords),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(action, style = MaterialTheme.typography.labelLarge)
-            }
-        }
-        if (note != null) {
-            Text(
-                text = note,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 10.dp)
-            )
-        }
-    }
+    EmptyState(
+        sketch = { PodiumSketch() },
+        title = title,
+        text = text,
+        note = note,
+        action = action,
+        actionIcon = R.drawable.swords,
+        onAction = onAction
+    )
 }
 
 /**
@@ -440,7 +400,7 @@ private fun PodiumSketch() {
     val bar = MaterialTheme.colorScheme.surfaceContainerHighest
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier.width(SKETCH_WIDTH)
+        modifier = Modifier.width(EmptyStateSketchWidth)
     ) {
         listOf(1, 2, 3).forEach { rank ->
             val medal = checkNotNull(medalColor(rank))
@@ -465,22 +425,6 @@ private fun PodiumSketch() {
             }
         }
     }
-}
-
-@Composable
-private fun SketchBar(
-    widthFraction: Float,
-    color: Color,
-    modifier: Modifier = Modifier,
-    height: Dp = 8.dp
-) {
-    Box(
-        modifier = modifier
-            .fillMaxWidth(widthFraction)
-            .height(height)
-            .clip(CircleShape)
-            .background(color)
-    )
 }
 
 /** A ranked visit past the top twenty-five, in one line: rank and trend, name, how long ago, and score. */
@@ -735,7 +679,6 @@ private const val FULL_ROWS = 25
 // How much of the medal's color tints the top three rows
 private const val MEDAL_TINT = 0.08f
 private val NEW_DOT_SIZE = 8.dp
-private val SKETCH_WIDTH = 232.dp
 // Between the menu and the button it opens from
 private val MENU_GAP = 8.dp
 private const val MENU_ANIMATION_MS = 120

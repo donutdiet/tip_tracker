@@ -23,6 +23,7 @@ fun EntryProviderScope<NavKey>.tabEntries(
     openLogDetail: (Int) -> Unit,
     openLogSaved: (Int) -> Unit,
     openMap: () -> Unit,
+    openNewLog: () -> Unit,
     openRankUnranked: () -> Unit,
     openUnranked: () -> Unit,
     openQuickMatch: () -> Unit,
@@ -32,7 +33,8 @@ fun EntryProviderScope<NavKey>.tabEntries(
     entry<TabKey.Logs> {
         LogsRoot(
             onLogClick = openLogDetail,
-            onOpenMap = openMap
+            onOpenMap = openMap,
+            onNewLog = openNewLog
         )
     }
 
@@ -55,7 +57,8 @@ fun EntryProviderScope<NavKey>.tabEntries(
 
     entry<TabKey.Profile> {
         ProfileRoot(
-            onLogClick = openLogDetail
+            onLogClick = openLogDetail,
+            onNewLog = openNewLog
         )
     }
 }
