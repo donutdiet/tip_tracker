@@ -13,12 +13,16 @@ import kotlinx.coroutines.flow.stateIn
 
 data class RankingsUiState(
     val isLoading: Boolean = true,
-    // Ranking needs a few logs; until then, how many more
+    // Ranking needs a few logs (minLogsToCompare); until then, how many more
     val logsNeeded: Int = 0,
+    val minLogsToCompare: Int = 0,
     val ranked: List<RankedVisit> = emptyList(),
     val unranked: List<UnrankedVisit> = emptyList(),
     // How many matchups make a log ranked
     val matchupsToRank: Int = 0,
+    // Scores shift with each new rating until the user has settlingLogs logs; how many more
+    val logsToSettle: Int = 0,
+    val settlingLogs: Int = 0,
     val errorMessage: String? = null
 )
 
@@ -27,14 +31,18 @@ class RankingsViewModel(eloRepository: EloRepository) : ViewModel() {
 
     val uiState: StateFlow<RankingsUiState> = combine(
         eloRepository.observeRankingsList(),
-        eloRepository.observeLogsNeededToCompare()
-    ) { list, logsNeeded ->
+        eloRepository.observeLogsNeededToCompare(),
+        eloRepository.observeLogsToSettle()
+    ) { list, logsNeeded, logsToSettle ->
         RankingsUiState(
             isLoading = false,
             logsNeeded = logsNeeded,
+            minLogsToCompare = eloRepository.minLogsToCompare,
             ranked = list.ranked,
             unranked = list.unranked,
-            matchupsToRank = list.matchupsToRank
+            matchupsToRank = list.matchupsToRank,
+            logsToSettle = logsToSettle,
+            settlingLogs = eloRepository.settlingLogs
         )
     }
         .catch { e ->

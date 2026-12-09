@@ -112,10 +112,16 @@ class EloTest {
     }
 
     @Test
-    fun `scores put an average log near 2,500 and the top tenth near 6,000`() {
-        assertEquals(2500.0, elo.displayScore(1500.0).toDouble(), 5.0)
+    fun `scores put an average log near 3,000 and the top tenth near 6,100`() {
+        assertEquals(3000.0, elo.displayScore(1500.0).toDouble(), 5.0)
         // A log seeded at the 90th percentile of the user's ratings
-        assertEquals(6000.0, elo.displayScore(1500 + 350 * normalScore(0.9)).toDouble(), 100.0)
+        assertEquals(6100.0, elo.displayScore(1500 + 350 * normalScore(0.9)).toDouble(), 100.0)
+    }
+
+    @Test
+    fun `only matchup wins reach a score of 9,000`() {
+        // The highest possible seed stays below 9,000
+        assertTrue(elo.displayScore(1500 + 350 * 2.5) < 9000)
         assertTrue(elo.displayScore(2600.0) > 9000)
     }
 

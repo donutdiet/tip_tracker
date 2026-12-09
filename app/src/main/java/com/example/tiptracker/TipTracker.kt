@@ -106,13 +106,28 @@ class TipTracker : Application() {
             }
         }
 
-        // Gives logs saved before Elo existed their starting Elo (only does work the first time)
+        // Once per ELO_REPLAY_VERSION, rebuilds every log's Elo from all ratings and matchups, so
+        // Elo saved by an older version lines up with how it's worked out now. Otherwise only seeds
+        // logs saved before Elo existed (nothing after the first time).
         appScope.launch {
             try {
-                GlobalContext.get().get<EloRepository>().seedUnseededLogs()
+                val settings = GlobalContext.get().get<SettingsRepository>()
+                val eloRepository = GlobalContext.get().get<EloRepository>()
+                if (settings.eloReplayVersion() < ELO_REPLAY_VERSION) {
+                    eloRepository.replayAll()
+                    settings.saveEloReplayVersion(ELO_REPLAY_VERSION)
+                } else {
+                    eloRepository.seedUnseededLogs()
+                }
             } catch (e: Exception) {
                 android.util.Log.e("TipTracker", "Couldn't seed Elo", e)
             }
         }
+    }
+
+    private companion object {
+        // Raise to replay every log's Elo once more on update, e.g. after changing how seeds or
+        // matchups are worked out. 1: seeds from all ratings (they had depended on save order).
+        const val ELO_REPLAY_VERSION = 1
     }
 }

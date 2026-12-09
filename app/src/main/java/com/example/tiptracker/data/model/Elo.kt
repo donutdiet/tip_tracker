@@ -25,6 +25,9 @@ data class EloConfig(
     val provisionalMatchups: Int = 5,
     // Below this many ratings, seeds lean on a typical user's ratings rather than the user's own
     val minRatingsForPercentile: Int = 10,
+    // Until the user has this many logs, every log's Elo is replayed when a rating is added,
+    // changed or removed; from then on, a log keeps its Elo once it has a matchup
+    val settlingLogs: Int = 10,
     // Weekly matchups on demand: one per this many logs, within the bounds below
     val logsPerCredit: Int = 5,
     val minWeeklyCredits: Int = 3,
@@ -42,11 +45,11 @@ data class EloConfig(
     val minOtherLogsToCompare: Int = 2,
     // The score users see: an S-curve on the Elo that approaches but never reaches the ceiling.
     // The midpoint is the Elo that scores half the ceiling, and the spread is how gradually
-    // scores rise: an average log (1500) scores about 2,500, the top 10% about 6,000, and 9,000+
-    // takes a log that has won a lot.
+    // scores rise: an average log (1500) scores about 3,000, the top 10% about 6,100, and 9,000+
+    // is above any seed, so only a log that has won a lot reaches it.
     val scoreCeiling: Double = 9999.0,
-    val scoreMidpointElo: Double = 1834.0,
-    val scoreSpread: Double = 701.0
+    val scoreMidpointElo: Double = 1794.0,
+    val scoreSpread: Double = 800.0
 )
 
 class Elo(val config: EloConfig = EloConfig()) {

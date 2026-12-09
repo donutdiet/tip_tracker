@@ -28,7 +28,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * A screen with nothing to show yet: a [sketch] of what will be there, a title and a line or two,
- * then optionally a button and a short [note]. The app's empty-state style, set by the Rankings tab.
+ * then optionally [progress] toward it, a button and a short [note]. The app's empty-state style, set by the Rankings tab.
  */
 @Composable
 fun EmptyState(
@@ -37,6 +37,7 @@ fun EmptyState(
     text: String,
     modifier: Modifier = Modifier,
     note: String? = null,
+    progress: (@Composable () -> Unit)? = null,
     action: String? = null,
     @DrawableRes actionIcon: Int? = null,
     onAction: () -> Unit = {}
@@ -62,6 +63,10 @@ fun EmptyState(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
+        if (progress != null) {
+            Spacer(modifier = Modifier.height(20.dp))
+            progress()
+        }
         if (action != null) {
             Spacer(modifier = Modifier.height(24.dp))
             EmptyStateButton(text = action, icon = actionIcon, onClick = onAction)

@@ -33,6 +33,7 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateContentSize
 import com.example.tiptracker.ui.theme.floating
 import com.example.tiptracker.ui.components.FLOATING_PILL_CLEARANCE
 import androidx.compose.ui.draw.alpha
@@ -66,6 +67,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -82,6 +84,7 @@ import com.example.tiptracker.data.model.RankTrend
 import com.example.tiptracker.data.model.RankedVisit
 import com.example.tiptracker.ui.components.EloRecordText
 import com.example.tiptracker.ui.components.ListCard
+import com.example.tiptracker.ui.components.MatchupProgress
 import com.example.tiptracker.ui.components.SectionHeader
 import com.example.tiptracker.ui.components.rememberWidestTextWidth
 import com.example.tiptracker.ui.theme.MedalBronze
@@ -125,13 +128,23 @@ fun RankingsPage(
             )
             uiState.logsNeeded > 0 -> RankingsEmptyState(
                 title = "Rank your visits",
-                text = "Pick the better of two visits, a few at a time, and they line up here by " +
-                    "Elo score. Log ${uiState.logsNeeded} more " +
-                    "${if (uiState.logsNeeded == 1) "visit" else "visits"} to start."
+                text = "Pick the better of two visits to calculate an elo score. " +
+                    "Initial elo scores are based on your ratings.",
+                note = "Log ${uiState.logsNeeded} more ${if (uiState.logsNeeded == 1) "visit" else "visits"} to start ranking.",
+                progress = {
+                    MatchupProgress(
+                        done = uiState.minLogsToCompare - uiState.logsNeeded,
+                        total = uiState.minLogsToCompare,
+                        unit = "visits",
+                        fill = true,
+                        modifier = Modifier.width(EMPTY_PROGRESS_WIDTH)
+                    )
+                }
             )
             uiState.ranked.isEmpty() -> RankingsEmptyState(
                 title = "Nothing ranked yet",
                 text = "Pick the better of two visits to calculate an elo score. " +
+                    "Initial elo scores are based on your ratings." +
                     "A visit is ranked after ${uiState.matchupsToRank} matchups.",
                 note = "${uiState.unranked.size} ${if (uiState.unranked.size == 1) "visit" else "visits"} ready to rank",
                 action = "Rank your visits",
@@ -302,8 +315,8 @@ private fun MenuItem(title: String, count: Int, onClick: () -> Unit) {
 }
 
 /**
- * The standings: past ten, under headers for each band of ranks; past twenty-five, in one-line
- * rows. Room at the bottom so the last row can scroll clear of the floating actions.
+ * The standings: the top ten first, then a header for each band of ranks after them; past
+ * twenty-five, in one-line rows. Room at the bottom so the last row can scroll clear of the floating actions.
  */
 @Composable
 private fun RankingsList(uiState: RankingsUiState, onLogClick: (Int) -> Unit) {
@@ -313,7 +326,6 @@ private fun RankingsList(uiState: RankingsUiState, onLogClick: (Int) -> Unit) {
         rememberWidestTextWidth(uiState.ranked.mapNotNull { trendText(it.trend) }, trendStyle())
     )
     val trendWidth = rememberWidestTextWidth(uiState.ranked.mapNotNull { trendText(it.trend) }, trendStyle())
-    val headers = uiState.ranked.size > HEADERS_AFTER
     val compact = uiState.ranked.size > FULL_ROWS
     // One-line rows' scores in a column as wide as the widest, so the dates and trends beside
     // them line up from row to row
@@ -327,12 +339,23 @@ private fun RankingsList(uiState: RankingsUiState, onLogClick: (Int) -> Unit) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = FLOATING_PILL_CLEARANCE),
         modifier = Modifier.fillMaxSize()
     ) {
+        if (uiState.logsToSettle > 0) {
+            item(key = "settling") {
+                SettlingNotice(
+                    logged = uiState.settlingLogs - uiState.logsToSettle,
+                    settlingLogs = uiState.settlingLogs,
+                    modifier = Modifier
+                        .animateItem()
+                        .padding(bottom = ROW_GAP)
+                )
+            }
+        }
         // Rows are keyed by log, so when ranks change they slide to their new places rather than
         // jump, and fade in or out as they join or leave
         var band: String? = null
         uiState.ranked.forEach { visit ->
             val visitBand = rankBand(visit.rank)
-            if (headers && visitBand != band) {
+            if (visitBand != null && visitBand != band) {
                 band = visitBand
                 item(key = "band-$visitBand") {
                     SectionHeader(
@@ -371,12 +394,91 @@ private fun RankingsList(uiState: RankingsUiState, onLogClick: (Int) -> Unit) {
     }
 }
 
+/**
+ * Over the standings while scores are still settling: a one-line header and how far along the
+ * user is, opening on tap to say why scores shift as visits are logged. Gone once they've logged
+ * [settlingLogs] visits.
+ */
+@Composable
+private fun SettlingNotice(logged: Int, settlingLogs: Int, modifier: Modifier = Modifier) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val arrowRotation by animateFloatAsState(if (expanded) 0f else 180f, label = "settlingArrow")
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(
+                role = Role.Button,
+                onClickLabel = if (expanded) "Hide details" else "Show details"
+            ) { expanded = !expanded }
+            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 12.dp)
+            .animateContentSize()
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painter = painterResource(R.drawable.info),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Scores are still settling",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                painter = painterResource(R.drawable.keyboard_arrow_up),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .size(24.dp)
+                    .graphicsLayer { rotationZ = arrowRotation }
+            )
+        }
+        if (expanded) {
+            Text(
+                text = "Until you've logged $settlingLogs visits, existing scores will slightly shift " +
+                    "with each new log to more accurately reflect your rating patterns.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, end = 4.dp)
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = 8.dp, end = 4.dp)
+        ) {
+            MatchupProgress(
+                done = logged,
+                total = settlingLogs,
+                unit = "visits",
+                fill = true,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = "$logged/$settlingLogs",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                // The bar already says it to screen readers
+                modifier = Modifier.clearAndSetSemantics {}
+            )
+        }
+    }
+}
+
 /** The tab with nothing to show yet, in the app's empty-state style, over a sketch of the standings. */
 @Composable
 private fun RankingsEmptyState(
     title: String,
     text: String,
     note: String? = null,
+    progress: (@Composable () -> Unit)? = null,
     action: String? = null,
     onAction: () -> Unit = {}
 ) {
@@ -385,6 +487,7 @@ private fun RankingsEmptyState(
         title = title,
         text = text,
         note = note,
+        progress = progress,
         action = action,
         actionIcon = R.drawable.swords,
         onAction = onAction
@@ -505,9 +608,10 @@ private fun compactDateStyle(): TextStyle = MaterialTheme.typography.labelMedium
 private fun compactScoreStyle(): TextStyle =
     MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum")
 
-// The band of ranks a header covers: "Top 10", "11–25", "26–50", "51–100", "101+"
-private fun rankBand(rank: Int): String = when {
-    rank <= 10 -> "Top 10"
+// The band of ranks a header covers: "11–25", "26–50", "51–100", "101+". The top ten have none:
+// their ranks and medals already say it, and #1 stays at the top of the screen.
+private fun rankBand(rank: Int): String? = when {
+    rank <= 10 -> null
     rank <= 25 -> "11\u201325"
     rank <= 50 -> "26\u201350"
     rank <= 100 -> "51\u2013100"
@@ -671,9 +775,9 @@ private const val ARROW_SCALE = 0.8f
 private val MEDAL_BORDER_WIDTH = 2.dp
 // Below each two-line row and header, and below each one-line row
 private val ROW_GAP = 8.dp
+// The progress toward comparing, under the too-few-logs empty state
+private val EMPTY_PROGRESS_WIDTH = 140.dp
 private val COMPACT_ROW_GAP = 1.dp
-// Headers for bands of ranks once the list is longer than this
-private const val HEADERS_AFTER = 10
 // Two-line rows down to this rank, once the list is longer; one-line rows after
 private const val FULL_ROWS = 25
 // How much of the medal's color tints the top three rows

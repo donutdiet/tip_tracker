@@ -44,7 +44,7 @@ class LogRepository(
         logDao.observeNamesAtPlace(placeId, excludeId = editingLogId ?: -1)
 
     suspend fun deleteLogById(id: Int): Int {
-        val deletedCount = logDao.deleteLogById(id)
+        val deletedCount = logDao.deleteLogById(id, elo)
         if (deletedCount > 0) {
             check(imageStorageHelper.deleteImagesForLog(id)) {
                 "Couldn't delete stored images for log $id."

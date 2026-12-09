@@ -10,8 +10,11 @@ import com.example.tiptracker.data.model.Elo
 import com.example.tiptracker.data.model.LogStats
 import com.example.tiptracker.data.model.PlacedVisit
 import com.example.tiptracker.data.model.RatingCount
+import com.example.tiptracker.data.model.ReplayMatchup
 import com.example.tiptracker.data.model.RestaurantVisit
 import com.example.tiptracker.data.model.LogLabel
+import com.example.tiptracker.data.model.LogRating
+import com.example.tiptracker.data.model.replay
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -29,7 +32,15 @@ interface LogDao {
     suspend fun updateLog(log: Log)
 
     @Query("DELETE FROM log WHERE id = :id")
-    suspend fun deleteLogById(id: Int): Int
+    suspend fun deleteLogRow(id: Int): Int
+
+    // A removed rating shifts where every other rating stands (see settle)
+    @Transaction
+    suspend fun deleteLogById(id: Int, elo: Elo): Int {
+        val deleted = deleteLogRow(id)
+        if (deleted > 0) settle(elo, logCount = getLogCount())
+        return deleted
+    }
 
     // History suggestions; matching ignores punctuation in repository code.
     @Query("SELECT id, restaurant_name AS name, place_id AS placeId, date FROM log")
@@ -86,9 +97,33 @@ interface LogDao {
         shareCoordinates(log)
     }
 
-    // Elo seeding: a log's starting Elo comes from where its rating stands among all ratings
-    @Query("SELECT rating FROM log WHERE id != :excludeId")
-    suspend fun getRatingsExcept(excludeId: Int): List<Double>
+    // Elo replay: every log's rating, and every matchup oldest first
+    @Query("SELECT id, rating, elo FROM log")
+    suspend fun getRatings(): List<LogRating>
+
+    // Logs that haven't been in a matchup, whose Elo is still only their seed
+    @Query("""
+        SELECT id, rating, elo FROM log
+        WHERE id NOT IN (SELECT log_a_id FROM matchup UNION SELECT log_b_id FROM matchup)
+    """)
+    suspend fun getUnmatchedRatings(): List<LogRating>
+
+    @Query("SELECT COUNT(*) FROM log")
+    suspend fun getLogCount(): Int
+
+    @Query("""
+        SELECT id, log_a_id AS logAId, log_b_id AS logBId, outcome, elo_a_before AS eloABefore,
+            elo_b_before AS eloBBefore, change_a AS changeA, change_b AS changeB
+        FROM matchup ORDER BY created_at, id
+    """)
+    suspend fun getMatchupsInOrder(): List<ReplayMatchup>
+
+    @Query("""
+        UPDATE matchup SET elo_a_before = :eloABefore, elo_b_before = :eloBBefore,
+            change_a = :changeA, change_b = :changeB
+        WHERE id = :id
+    """)
+    suspend fun setMatchupElo(id: Int, eloABefore: Double, eloBBefore: Double, changeA: Double, changeB: Double)
 
     @Query("SELECT * FROM log WHERE id = :id")
     suspend fun findLog(id: Int): Log?
@@ -114,46 +149,81 @@ interface LogDao {
     @Query("UPDATE log SET elo = :elo WHERE id = :id")
     suspend fun setElo(id: Int, elo: Double)
 
-    @Query("SELECT EXISTS(SELECT 1 FROM matchup WHERE log_a_id = :logId OR log_b_id = :logId)")
-    suspend fun hasMatchups(logId: Int): Boolean
-
-    // Saves a new log, seeded and stamped with when it was saved, naming its place if it's linked to one
+    /**
+     * Rebuilds every log's Elo from all ratings now and every matchup in order (see [replay]),
+     * rewriting each matchup's Elo going in and changes so history adds up to the result. Writes
+     * only what changed.
+     */
     @Transaction
-    suspend fun insertSeededLog(log: Log, elo: Elo, now: Long = System.currentTimeMillis()): Long {
-        val seeded = log.copy(
-            elo = elo.seed(log.rating, getRatingsExcept(excludeId = -1) + log.rating),
-            createdAt = now
-        )
-        return if (seeded.placeId != null) insertLogNamingPlace(seeded) else insertLog(seeded)
+    suspend fun replayAll(elo: Elo) {
+        val logs = getRatings()
+        val stored = getMatchupsInOrder()
+        val replay = elo.replay(logs.associate { it.id to it.rating }, stored)
+        logs.forEach { log ->
+            val replayed = checkNotNull(replay.elos[log.id])
+            if (log.elo != replayed) setElo(log.id, replayed)
+        }
+        stored.zip(replay.matchups).forEach { (before, after) ->
+            if (after != before) {
+                setMatchupElo(after.id, after.eloABefore, after.eloBBefore, after.changeA, after.changeB)
+            }
+        }
     }
 
-    // Saves an edited log, keeping its Elo and when it was saved (forms don't carry them). A log that
-    // hasn't been compared yet is re-seeded if its rating changed; after its first matchup the two
-    // are independent.
+    /**
+     * Seeds again every log that hasn't been in a matchup, from all ratings now. Logs that have
+     * keep their Elo: it moves only through their own matchups.
+     */
+    @Transaction
+    suspend fun reseedUnmatched(elo: Elo) {
+        val all = getRatings().map { it.rating }
+        getUnmatchedRatings().forEach { log ->
+            val seed = elo.seed(log.rating, all)
+            if (log.elo != seed) setElo(log.id, seed)
+        }
+    }
+
+    /**
+     * Brings Elo in line after a rating is added, changed or removed. Seeds are relative to all
+     * ratings, so one rating shifts the others. While the user is settling in (fewer than
+     * [com.example.tiptracker.data.model.EloConfig.settlingLogs] logs, counting [logCount]) every
+     * log is replayed, so early logs aren't stuck with seeds from a handful of ratings. After that,
+     * only logs not yet compared are seeded again, and compared logs never move without a matchup.
+     */
+    private suspend fun settle(elo: Elo, logCount: Int) {
+        if (logCount < elo.config.settlingLogs) replayAll(elo) else reseedUnmatched(elo)
+    }
+
+    // Saves a new log stamped with when it was saved, naming its place if it's linked to one, and
+    // seeds it (see settle). Saving the last log of the settling period replays once more.
+    @Transaction
+    suspend fun insertSeededLog(log: Log, elo: Elo, now: Long = System.currentTimeMillis()): Long {
+        val countBefore = getLogCount()
+        val stamped = log.copy(elo = null, createdAt = now)
+        val id = if (stamped.placeId != null) insertLogNamingPlace(stamped) else insertLog(stamped)
+        settle(elo, logCount = countBefore)
+        return id
+    }
+
+    // Saves an edited log, keeping its Elo and when it was saved (forms don't carry them). A changed
+    // rating brings Elo in line (see settle); a compared log keeps its Elo once settled.
     @Transaction
     suspend fun updateKeepingElo(log: Log, elo: Elo) {
         val stored = findLog(log.id)
-        val kept = when {
-            stored == null -> log
-            stored.elo != null && (stored.rating == log.rating || hasMatchups(log.id)) ->
-                log.copy(elo = stored.elo, createdAt = stored.createdAt)
-            else -> log.copy(
-                elo = elo.seed(log.rating, getRatingsExcept(log.id) + log.rating),
-                createdAt = stored.createdAt
-            )
-        }
+        val kept = if (stored == null) log else log.copy(elo = stored.elo, createdAt = stored.createdAt)
         if (kept.placeId != null) updateLogNamingPlace(kept) else updateLog(kept)
+        if (stored != null && (stored.rating != log.rating || stored.elo == null)) {
+            settle(elo, logCount = getLogCount())
+        }
     }
 
-    // Seeds every log without an Elo (all of them, the first time the app runs with Elo) from
-    // all ratings at once, so logs with the same rating start tied. Returns how many it seeded.
+    // Seeds logs without an Elo (all of them, the first time the app runs with Elo) from all
+    // ratings at once, so logs with the same rating start tied. Returns how many were unseeded.
     @Transaction
     suspend fun seedUnseededLogs(elo: Elo): Int {
-        val unseeded = getUnseededLogs()
-        if (unseeded.isEmpty()) return 0
-        val ratings = getRatingsExcept(excludeId = -1)
-        unseeded.forEach { setElo(it.id, elo.seed(it.rating, ratings)) }
-        return unseeded.size
+        val unseeded = getUnseededLogs().size
+        if (unseeded > 0) settle(elo, logCount = getLogCount())
+        return unseeded
     }
 
     // A log saved with a fresh lookup of its place's coordinates gives them to the place's logs

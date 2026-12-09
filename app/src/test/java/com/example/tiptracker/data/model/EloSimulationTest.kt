@@ -20,8 +20,8 @@ import kotlin.random.Random
  * - **comparability:** each user's Elo spread, and the Elo of their truly best 10% of logs. Light
  *   and heavy users should end up close on both.
  *
- * Run `tuning sweep` by hand to print a table for choosing values; the other tests check the
- * chosen defaults behave.
+ * Run `tuning sweep` by hand to print a table for choosing values, and `seeding strategies` to
+ * compare how Elo is rebuilt as ratings change; the other tests check the chosen defaults behave.
  */
 class EloSimulationTest {
 
@@ -33,10 +33,26 @@ class EloSimulationTest {
         // Chance a new log gets calibrated from its details page
         val calibrationRate: Double,
         // Share of the weekly credits spent
-        val creditUse: Double
+        val creditUse: Double,
+        // Fixed rating habits (mean and spread of ratings); null draws them at random per user
+        val ratingMean: Double? = null,
+        val ratingSd: Double? = null
     )
 
-    private class SimLog(val quality: Double, val rating: Double, var elo: Double) {
+    /** How a user's Elo follows their ratings as they change. */
+    private enum class Seeding {
+        // Each log seeded once, against the ratings when it was saved (before the replay)
+        AS_SAVED,
+        // Seed from all current ratings plus each log's stored matchup changes
+        ROLLING,
+        // Seed from all current ratings, then every matchup scored again in order
+        REPLAY,
+        // REPLAY until the user has EloConfig.settlingLogs logs; from then on only logs without
+        // matchups are re-seeded, and compared logs keep their Elo (the app's way)
+        SETTLE
+    }
+
+    private class SimLog(val id: Int, val quality: Double, val rating: Double, var elo: Double) {
         val seedElo = elo
         var matchups = 0
         var lastComparedWeek = -1
@@ -54,6 +70,15 @@ class EloSimulationTest {
 
     private val light = UserType("light", backlog = 15, logsPerWeek = 0.5, calibrationRate = 0.4, creditUse = 0.25)
     private val heavy = UserType("heavy", backlog = 60, logsPerWeek = 3.0, calibrationRate = 0.8, creditUse = 1.0)
+
+    // New installs: no backlog, about 40 logs in a year, every log calibrated
+    private fun fresh(name: String, ratingMean: Double, ratingSd: Double) = UserType(
+        name, backlog = 0, logsPerWeek = 0.77, calibrationRate = 1.0, creditUse = 0.5,
+        ratingMean = ratingMean, ratingSd = ratingSd
+    )
+    private val freshGenerous = fresh("fresh generous", ratingMean = 8.8, ratingSd = 0.5)
+    private val freshTypical = fresh("fresh typical", ratingMean = 7.0, ratingSd = 1.3)
+    private val freshHarsh = fresh("fresh harsh", ratingMean = 5.7, ratingSd = 1.2)
 
     @Ignore("Prints a table for tuning; run by hand")
     @Test
@@ -80,6 +105,39 @@ class EloSimulationTest {
         }
     }
 
+    @Ignore("Prints a table comparing seeding strategies; run by hand")
+    @Test
+    fun `seeding strategies`() {
+        val types = listOf(light, heavy, freshGenerous, freshTypical, freshHarsh)
+        val strategies = listOf(Seeding.AS_SAVED to 0, Seeding.ROLLING to 0, Seeding.REPLAY to 0) +
+            listOf(5, 10, 15, 20).map { Seeding.SETTLE to it }
+        println("seeding    | type           | seed acc | acc   | mean")
+        for ((seeding, settling) in strategies) {
+            val config = EloConfig(settlingLogs = settling)
+            val label = if (seeding == Seeding.SETTLE) "SETTLE $settling" else seeding.name
+            for (summary in summarize(simulate(config, usersPerType = 40, types = types, seeding = seeding))) {
+                println(
+                    "%-10s | %-14s | %8.3f | %.3f | %4.0f".format(
+                        label, summary.type.name, summary.seedAccuracy, summary.accuracy, summary.meanElo
+                    )
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `new installs stay centred and order better than seeding as saved`() {
+        val types = listOf(freshGenerous, freshHarsh)
+        val asSaved = summarize(simulate(EloConfig(), usersPerType = 30, types = types, seeding = Seeding.AS_SAVED))
+        val replayed = summarize(simulate(EloConfig(), usersPerType = 30, types = types))
+        for ((before, after) in asSaved.zip(replayed)) {
+            // Seeding as saved ends 45-55 off; settling leaves about 10, from logs saved after it
+            // that are seeded once and keep their Elo once compared
+            assertEquals(after.type.name, 1500.0, after.meanElo, 20.0)
+            assertTrue("${after.type.name}: ${after.accuracy} vs ${before.accuracy}", after.accuracy > before.accuracy)
+        }
+    }
+
     @Test
     fun `matchups order logs better than seeds alone`() {
         val results = summarize(simulate(EloConfig(), usersPerType = 30))
@@ -98,16 +156,24 @@ class EloSimulationTest {
         assertEquals(lightResult.topTenthElo, heavyResult.topTenthElo, 150.0)
     }
 
-    private fun simulate(config: EloConfig, usersPerType: Int, weeks: Int = 52): List<UserResult> =
-        listOf(light, heavy).flatMap { type ->
-            (0 until usersPerType).map { index -> simulateUser(config, type, weeks, Random(index * 7919 + type.name.hashCode())) }
+    private fun simulate(
+        config: EloConfig,
+        usersPerType: Int,
+        weeks: Int = 52,
+        types: List<UserType> = listOf(light, heavy),
+        seeding: Seeding = Seeding.SETTLE
+    ): List<UserResult> =
+        types.flatMap { type ->
+            (0 until usersPerType).map { index ->
+                simulateUser(config, type, weeks, seeding, Random(index * 7919 + type.name.hashCode()))
+            }
         }
 
-    private fun simulateUser(config: EloConfig, type: UserType, weeks: Int, random: Random): UserResult {
+    private fun simulateUser(config: EloConfig, type: UserType, weeks: Int, seeding: Seeding, random: Random): UserResult {
         val elo = Elo(config)
-        // The user's rating habits
-        val ratingMean = random.nextDouble(5.5, 8.5)
-        val ratingSd = random.nextDouble(0.7, 1.6)
+        // The user's rating habits (drawn even when fixed, so the random sequence stays the same)
+        val ratingMean = random.nextDouble(5.5, 8.5).let { type.ratingMean ?: it }
+        val ratingSd = random.nextDouble(0.7, 1.6).let { type.ratingSd ?: it }
         fun rate(quality: Double): Double {
             val rating = ratingMean + ratingSd * (quality + random.nextGaussian() * 0.6)
             return (round(rating * 2) / 2).coerceIn(0.0, 10.0) // People mostly use halves
@@ -116,6 +182,36 @@ class EloSimulationTest {
         val logs = mutableListOf<SimLog>()
         val ratings = mutableListOf<Double>()
         val pairsCompared = mutableMapOf<Pair<SimLog, SimLog>, Int>()
+        var history = listOf<ReplayMatchup>()
+
+        fun replayAll(ratingById: Map<Int, Double>) {
+            val replay = elo.replay(ratingById, history)
+            history = replay.matchups
+            logs.forEach { it.elo = checkNotNull(replay.elos[it.id]) }
+        }
+
+        // After the ratings change: bring Elo in line, as the app does on save
+        fun refresh() {
+            val ratingById = logs.associate { it.id to it.rating }
+            when (seeding) {
+                Seeding.AS_SAVED -> Unit
+                Seeding.ROLLING -> {
+                    val totals = HashMap<Int, Double>()
+                    history.forEach {
+                        totals.merge(it.logAId, it.changeA, Double::plus)
+                        totals.merge(it.logBId, it.changeB, Double::plus)
+                    }
+                    logs.forEach { it.elo = elo.seed(it.rating, ratings) + (totals[it.id] ?: 0.0) }
+                }
+                Seeding.REPLAY -> replayAll(ratingById)
+                Seeding.SETTLE ->
+                    if (logs.size <= config.settlingLogs) {
+                        replayAll(ratingById)
+                    } else {
+                        logs.filter { it.matchups == 0 }.forEach { it.elo = elo.seed(it.rating, ratings) }
+                    }
+            }
+        }
 
         fun compare(a: SimLog, b: SimLog, week: Int) {
             val perceived = a.quality - b.quality + random.nextGaussian() * 0.35
@@ -125,6 +221,7 @@ class EloSimulationTest {
                 else -> MatchupOutcome.B_WINS
             }
             val change = elo.compare(a.elo, a.matchups, b.elo, b.matchups, outcome)
+            history = history + ReplayMatchup(history.size, a.id, b.id, outcome, a.elo, b.elo, change.a, change.b)
             a.elo += change.a
             b.elo += change.b
             for (log in listOf(a, b)) {
@@ -147,8 +244,9 @@ class EloSimulationTest {
         val backlogRatings = backlogQualities.map(::rate)
         ratings += backlogRatings
         backlogQualities.zip(backlogRatings).forEach { (quality, rating) ->
-            logs += SimLog(quality, rating, elo.seed(rating, ratings))
+            logs += SimLog(logs.size, quality, rating, elo.seed(rating, ratings))
         }
+        refresh()
 
         var logDebt = 0.0
         for (week in 0 until weeks) {
@@ -159,8 +257,9 @@ class EloSimulationTest {
                 val quality = random.nextGaussian()
                 val rating = rate(quality)
                 ratings += rating
-                val log = SimLog(quality, rating, elo.seed(rating, ratings))
+                val log = SimLog(logs.size, quality, rating, elo.seed(rating, ratings))
                 logs += log
+                refresh()
                 if (logs.size > 2 && random.nextDouble() < type.calibrationRate) {
                     opponents(log, CALIBRATION_OPPONENTS, week).forEach { compare(log, it, week) }
                 }
@@ -181,7 +280,14 @@ class EloSimulationTest {
         val topTenth = logs.sortedByDescending { it.quality }.take(maxOf(1, logs.size / 10))
         return UserResult(
             type = type,
-            seedAccuracy = spearman(qualities, logs.map { it.seedElo }),
+            // Seeds as the logs stand now: fixed when saved, or rebuilt from all ratings
+            seedAccuracy = spearman(
+                qualities,
+                when (seeding) {
+                    Seeding.AS_SAVED -> logs.map { it.seedElo }
+                    else -> logs.map { elo.seed(it.rating, ratings) }
+                }
+            ),
             accuracy = spearman(qualities, logs.map { it.elo }),
             spread = standardDeviation(logs.map { it.elo }),
             topTenthElo = topTenth.map { it.elo }.average(),

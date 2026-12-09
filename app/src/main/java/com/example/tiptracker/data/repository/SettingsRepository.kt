@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import com.example.tiptracker.data.SettingsKeys
 import com.example.tiptracker.data.dataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 class SettingsRepository(private val context: Context) {
@@ -35,5 +36,12 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun saveTipPreset2(value: Int) {
         context.dataStore.edit { it[SettingsKeys.TIP_PERCENT_PRESET_2] = value }
+    }
+
+    /** The last version every log's Elo was replayed for; 0 if never. */
+    suspend fun eloReplayVersion(): Int = context.dataStore.data.first()[SettingsKeys.ELO_REPLAY_VERSION] ?: 0
+
+    suspend fun saveEloReplayVersion(version: Int) {
+        context.dataStore.edit { it[SettingsKeys.ELO_REPLAY_VERSION] = version }
     }
 }

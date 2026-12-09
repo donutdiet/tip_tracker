@@ -42,6 +42,9 @@ class EloRepository(
     /** Seeds logs that don't have an Elo yet; returns how many. */
     suspend fun seedUnseededLogs(): Int = logDao.seedUnseededLogs(elo)
 
+    /** Rebuilds every log's Elo from all ratings and every matchup (see [LogDao.replayAll]). */
+    suspend fun replayAll() = logDao.replayAll(elo)
+
     /** Records a matchup between two logs and moves their Elo, all or nothing. */
     suspend fun recordMatchup(
         logAId: Int,
@@ -128,6 +131,17 @@ class EloRepository(
 
     /** [logId]'s wins, losses and draws. */
     fun observeRecord(logId: Int): Flow<EloRecord> = matchupDao.observeRecord(logId)
+
+    /**
+     * Until the user has this many logs, scores are still settling: every new, edited or deleted
+     * rating replays every log's Elo (see LogDao.settle).
+     */
+    val settlingLogs: Int get() = elo.config.settlingLogs
+
+    /** How many more logs until scores settle: until then every save can shift them; 0 after. */
+    fun observeLogsToSettle(): Flow<Int> = logDao.observeLogCount().map { count ->
+        (settlingLogs - count).coerceAtLeast(0)
+    }
 
     /** How many logs comparing needs: a log and enough others to pick opponents from. */
     val minLogsToCompare: Int get() = elo.config.minOtherLogsToCompare + 1
