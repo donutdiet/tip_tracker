@@ -479,11 +479,20 @@ private fun PlacesMap(
 
         Clustering(
             items = markers,
-            // Zooms in just far enough for the cluster to split apart
+            // Zooms in until the cluster splits apart, then a level further when its places still
+            // fit: just split, the nearest two can be as little as 44dp apart, their circles
+            // nearly touching, which is hard to tap between
             onClusterClick = { cluster ->
                 val positions = cluster.items.map { it.position }
                 val bounds = LatLngBounds.builder().apply { positions.forEach(::include) }.build()
-                val zoom = splitZoom(cluster.position, positions, cameraPositionState.position.zoom)
+                val split = splitZoom(cluster.position, positions, cameraPositionState.position.zoom)
+                val closer = (split + 1).coerceAtMost(MAX_ZOOM)
+                val fits = zoomToFit(
+                    positions,
+                    widthDp = maxWidth.value - (padding.left + padding.right) / density.density,
+                    heightDp = maxHeight.value - (padding.top + padding.bottom) / density.density
+                )
+                val zoom = if (fits >= closer) closer else split
                 scope.launch {
                     cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(bounds.center, zoom))
                 }
@@ -900,16 +909,23 @@ private fun framing(positions: List<LatLng>, widthDp: Float, heightDp: Float): C
     if (positions.isEmpty()) return null
     val bounds = LatLngBounds.builder().apply { positions.forEach(::include) }.build()
     if (positions.size == 1) return CameraPosition.fromLatLngZoom(bounds.center, SINGLE_PLACE_ZOOM)
+    val zoom = minOf(zoomToFit(positions, widthDp, heightDp), SINGLE_PLACE_ZOOM.toDouble())
+    return CameraPosition.fromLatLngZoom(bounds.center, zoom.toFloat())
+}
+
+/**
+ * The closest zoom that shows all [positions], centered, in a [widthDp] by [heightDp] map,
+ * inset by EDGE_PADDING. Unlimited when they're all at one spot.
+ */
+private fun zoomToFit(positions: List<LatLng>, widthDp: Float, heightDp: Float): Double {
     val spanX = positions.maxOf(::worldX) - positions.minOf(::worldX)
     val spanY = positions.maxOf(::worldY) - positions.minOf(::worldY)
     val usableWidth = widthDp - 2 * EDGE_PADDING.value
     val usableHeight = heightDp - 2 * EDGE_PADDING.value
-    val zoom = minOf(
+    return minOf(
         if (spanX > 0) log2(usableWidth / (256 * spanX)) else Double.MAX_VALUE,
-        if (spanY > 0) log2(usableHeight / (256 * spanY)) else Double.MAX_VALUE,
-        SINGLE_PLACE_ZOOM.toDouble()
+        if (spanY > 0) log2(usableHeight / (256 * spanY)) else Double.MAX_VALUE
     )
-    return CameraPosition.fromLatLngZoom(bounds.center, zoom.toFloat())
 }
 
 /**
