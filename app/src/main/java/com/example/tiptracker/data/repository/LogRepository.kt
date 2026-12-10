@@ -5,6 +5,7 @@ import com.example.tiptracker.data.helper.ImageStorageHelper
 import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.data.helper.Coordinates
 import com.example.tiptracker.data.model.COORDINATES_MAX_AGE_MS
+import com.example.tiptracker.data.model.Elo
 import com.example.tiptracker.data.model.LogStats
 import com.example.tiptracker.data.model.MapPlace
 import com.example.tiptracker.data.model.groupMapPlaces
@@ -18,24 +19,22 @@ import kotlinx.coroutines.flow.map
 
 class LogRepository(
     private val logDao: LogDao,
-    private val imageStorageHelper: ImageStorageHelper
+    private val imageStorageHelper: ImageStorageHelper,
+    private val elo: Elo
 ) {
     fun getAllLogs(): Flow<List<Log>> = logDao.getAllLogs()
 
     fun getLogById(id: Int): Flow<Log?> = logDao.getLogById(id)
 
     /**
-     * Saves [log]. A linked place has one name across all its logs, so a log linked to a place
-     * renames the place's other logs too. The forms require a name on linked logs.
+     * Saves [log], with a starting Elo from its rating. A linked place has one name across all
+     * its logs, so a log linked to a place renames the place's other logs too. The forms require
+     * a name on linked logs.
      */
-    suspend fun insertLog(log: Log): Int {
-        val savedLogId = if (log.placeId != null) logDao.insertLogNamingPlace(log) else logDao.insertLog(log)
-        return savedLogId.toInt()
-    }
+    suspend fun insertLog(log: Log): Int = logDao.insertSeededLog(log, elo).toInt()
 
-    suspend fun updateLog(log: Log) {
-        if (log.placeId != null) logDao.updateLogNamingPlace(log) else logDao.updateLog(log)
-    }
+    /** Saves an edited [log], keeping its Elo (see [LogDao.updateKeepingElo]) and naming its place. */
+    suspend fun updateLog(log: Log) = logDao.updateKeepingElo(log, elo)
 
     /**
      * The names on the user's logs at [placeId], except [editingLogId] (the log being edited),
@@ -45,7 +44,7 @@ class LogRepository(
         logDao.observeNamesAtPlace(placeId, excludeId = editingLogId ?: -1)
 
     suspend fun deleteLogById(id: Int): Int {
-        val deletedCount = logDao.deleteLogById(id)
+        val deletedCount = logDao.deleteLogById(id, elo)
         if (deletedCount > 0) {
             check(imageStorageHelper.deleteImagesForLog(id)) {
                 "Couldn't delete stored images for log $id."

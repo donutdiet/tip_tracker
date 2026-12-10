@@ -1,5 +1,8 @@
 package com.example.tiptracker.ui.features.logdetail
 
+import androidx.compose.material3.FabPosition
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,15 +12,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.BottomAppBar
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.FloatingActionButtonDefaults
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -47,8 +50,11 @@ fun LogDetailRoot(
     onBack: () -> Unit,
     onEdit: (Int) -> Unit,
     onManageImages: (Int) -> Unit,
+    onRank: (Int) -> Unit,
+    onOpenMatchups: (Int) -> Unit,
     onLogDeleted: () -> Unit,
     snackbarHostState: SnackbarHostState,
+    canStartMatchup: Boolean = true,
     viewModel: LogDetailViewModel = koinViewModel(parameters = { parametersOf(logId) })
 ) {
     val context = LocalContext.current
@@ -59,6 +65,7 @@ fun LogDetailRoot(
         }
     }
     var showDeleteConfirmation by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
@@ -130,15 +137,17 @@ fun LogDetailRoot(
                 }
             )
         },
-        bottomBar = {
-            BottomAppBar(
-                actions = {},
-                floatingActionButton = {
-                    if (!uiState.isLoading && !uiState.isNotFound && uiState.errorMessage == null) {
-                        FloatingActionButton(
+        // The log's actions float over the page, always open
+        floatingActionButton = {
+            if (!uiState.isLoading && !uiState.isNotFound && uiState.errorMessage == null) {
+                HorizontalFloatingToolbar(
+                    expanded = true,
+                    floatingActionButton = {
+                        // The toolbar in Material's standard color; the button in primary, as before
+                        FloatingToolbarDefaults.StandardFloatingActionButton(
                             onClick = { onManageImages(logId) },
                             containerColor = MaterialTheme.colorScheme.primary,
-                            elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation()
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.image),
@@ -146,16 +155,51 @@ fun LogDetailRoot(
                             )
                         }
                     }
-                },
-                containerColor = MaterialTheme.colorScheme.background
-            )
-        }
+                ) {
+                    // Greyed out until the log's first matchup, but still tappable, to say why
+                    val hasMatchups = uiState.record.matchups > 0
+                    IconButton(
+                        onClick = {
+                            if (hasMatchups) {
+                                onOpenMatchups(logId)
+                            } else {
+                                scope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar(
+                                        if (uiState.logsNeededToCompare == 0) {
+                                            "No matchups yet. Rank this visit to start its history."
+                                        } else {
+                                            "No matchups yet. Ranking needs at least ${uiState.minLogsToCompare} logs."
+                                        }
+                                    )
+                                }
+                            }
+                        },
+                        colors = IconButtonDefaults.iconButtonColors(
+                            contentColor = if (hasMatchups) {
+                                LocalContentColor.current
+                            } else {
+                                LocalContentColor.current.copy(alpha = DISABLED_ALPHA)
+                            }
+                        )
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.swords),
+                            contentDescription = if (hasMatchups) "Matchups" else "Matchups, none yet"
+                        )
+                    }
+                }
+            }
+        },
+        floatingActionButtonPosition = FabPosition.End
     ) { innerPadding ->
         LogDetailPage(
             uiState = uiState,
             imageFiles = imageFiles,
             modifier = Modifier.padding(innerPadding),
-            onShowPlaceAddress = { viewModel.onAction(LogDetailAction.ShowPlaceAddress) }
+            onShowPlaceAddress = { viewModel.onAction(LogDetailAction.ShowPlaceAddress) },
+            onRank = { onRank(logId) },
+            canStartMatchup = canStartMatchup
         )
     }
 
@@ -176,3 +220,6 @@ fun LogDetailRoot(
         )
     }
 }
+
+// Material's opacity for disabled content
+private const val DISABLED_ALPHA = 0.38f

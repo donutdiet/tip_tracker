@@ -8,12 +8,14 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun ProfileRoot(
     onLogClick: (Int) -> Unit,
+    onNewLog: () -> Unit,
     viewModel: ProfileViewModel = koinViewModel()
 ) {
    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
     ProfilePage(
         uiState = uiState,
-        onLogItemClick = onLogClick
+        onLogItemClick = onLogClick,
+        onNewLog = onNewLog
     )
 }

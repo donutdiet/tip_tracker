@@ -120,6 +120,12 @@ val ColorScheme.card: Color
 val ColorScheme.floating: Color
     @Composable @ReadOnlyComposable get() = LocalAppColors.current.floating
 
+fun ColorScheme.scoreChange(change: Int): Color = when {
+    change > 0 -> primary
+    change < 0 -> error
+    else -> onSurfaceVariant
+}
+
 @Composable
 fun TipTrackerTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

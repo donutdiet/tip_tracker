@@ -45,11 +45,15 @@ import com.example.tiptracker.ui.theme.titleSmallMono
 import com.example.tiptracker.utils.formatCurrency
 import com.example.tiptracker.utils.formatDateForDisplay
 import com.example.tiptracker.utils.formatTipPercent
+import androidx.compose.foundation.border
+import androidx.compose.ui.text.style.TextAlign
+import com.example.tiptracker.ui.components.EmptyStateButton
 
 @Composable
 fun ProfilePage(
     uiState: ProfileUiState,
     onLogItemClick: (Int) -> Unit,
+    onNewLog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -71,7 +75,7 @@ fun ProfilePage(
             }
 
             else -> {
-                ProfilePageContent(uiState, onLogItemClick)
+                ProfilePageContent(uiState, onLogItemClick, onNewLog)
             }
         }
     }
@@ -80,9 +84,14 @@ fun ProfilePage(
 @Composable
 fun ProfilePageContent(
     uiState: ProfileUiState,
-    onLogItemClick: (Int) -> Unit
+    onLogItemClick: (Int) -> Unit,
+    onNewLog: () -> Unit
 ) {
     val scrollState = rememberScrollState()
+    // With nothing logged the averages would be made up, so they show a dash
+    val stats = uiState.logStats
+    val hasLogs = stats.totalLogs > 0
+    fun money(value: Double) = if (hasLogs) "$${formatCurrency(value)}" else NO_VALUE
 
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -101,7 +110,7 @@ fun ProfilePageContent(
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
             )
             Text(
-                text = "${uiState.logStats.totalLogs} logs",
+                text = "${stats.totalLogs} logs",
                 style = MaterialTheme.typography.labelLarge
             )
         }
@@ -120,7 +129,7 @@ fun ProfilePageContent(
                 ) {
                     Text(text = "Bill", style = MaterialTheme.typography.titleMediumMono)
                     Text(
-                        text = "$${formatCurrency(uiState.logStats.avgBill)}",
+                        text = money(stats.avgBill),
                         style = MaterialTheme.typography.titleMediumMono
                     )
                 }
@@ -132,7 +141,7 @@ fun ProfilePageContent(
                 ) {
                     Text(text = "Tip", style = MaterialTheme.typography.titleMediumMono)
                     Text(
-                        text = "$${formatCurrency(uiState.logStats.avgTipAmount)}",
+                        text = money(stats.avgTipAmount),
                         style = MaterialTheme.typography.titleMediumMono
                     )
                 }
@@ -149,7 +158,7 @@ fun ProfilePageContent(
                 ) {
                     Text(text = "Total", style = MaterialTheme.typography.titleMediumMono)
                     Text(
-                        text = "$${formatCurrency(uiState.logStats.avgTotal)}",
+                        text = money(stats.avgTotal),
                         style = MaterialTheme.typography.titleMediumMono
                     )
                 }
@@ -162,7 +171,7 @@ fun ProfilePageContent(
                 ) {
                     Text(text = "Total per person", style = MaterialTheme.typography.titleSmallMono)
                     Text(
-                        text = "$${formatCurrency(uiState.logStats.avgTotalPerPerson)}",
+                        text = money(stats.avgTotalPerPerson),
                         style = MaterialTheme.typography.titleSmallMono
                     )
                 }
@@ -174,7 +183,7 @@ fun ProfilePageContent(
                 ) {
                     Text(text = "Tip percent", style = MaterialTheme.typography.titleSmallMono)
                     Text(
-                        text = "${formatTipPercent(uiState.logStats.avgTipPercent)}%",
+                        text = if (hasLogs) "${formatTipPercent(stats.avgTipPercent)}%" else NO_VALUE,
                         style = MaterialTheme.typography.titleSmallMono
                     )
                 }
@@ -192,7 +201,7 @@ fun ProfilePageContent(
                             modifier = Modifier.size(20.dp)
                         )
                         Text(
-                            text = "${uiState.logStats.avgPartySize}",
+                            text = if (hasLogs) "${stats.avgPartySize}" else NO_VALUE,
                             style = MaterialTheme.typography.titleSmallMono,
                             modifier = Modifier.offset(y = 1.dp)
                         )
@@ -222,7 +231,7 @@ fun ProfilePageContent(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = "${uiState.logStats.avgRating} average",
+                    text = "${if (hasLogs) stats.avgRating else NO_VALUE} average",
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -256,8 +265,33 @@ fun ProfilePageContent(
                 metricIcon = award.iconRes
             )
         }
+        if (uiState.awards.allAwards.isEmpty()) AwardsPlaceholder(onNewLog)
     }
 }
+
+/** Where the awards go, before there are any: what they are, and a way to start. */
+@Composable
+private fun AwardsPlaceholder(onNewLog: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(4.dp))
+            .padding(16.dp)
+    ) {
+        Text(
+            text = "Awards are earned as you log visits.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        EmptyStateButton(text = "Log a visit", icon = R.drawable.add, onClick = onNewLog)
+    }
+}
+
+// Stands in for a value there's nothing to work out from yet
+private const val NO_VALUE = "\u2013"
 
 
 @Composable
@@ -449,7 +483,8 @@ fun ProfilePagePreview() {
                 ),
                 isLoading = false
             ),
-            onLogItemClick = {}
+            onLogItemClick = {},
+            onNewLog = {}
         )
     }
 }

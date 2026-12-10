@@ -1,6 +1,8 @@
 package com.example.tiptracker.ui.features.logdetail
 
 import com.example.tiptracker.ui.theme.card
+import com.example.tiptracker.ui.theme.scoreChange
+import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
@@ -37,7 +39,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -68,9 +69,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.Canvas
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -78,13 +90,22 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.SubcomposeAsyncImage
 import com.example.tiptracker.R
+import com.example.tiptracker.ui.components.EloRecordText
+import com.example.tiptracker.ui.components.MatchupProgress
+import com.example.tiptracker.ui.components.FieldLabel
 import com.example.tiptracker.ui.components.PlaceAddress
 import com.example.tiptracker.data.model.BillType
+import com.example.tiptracker.data.model.EloRecord
+import com.example.tiptracker.data.model.EloTrend
 import com.example.tiptracker.ui.theme.TipTrackerTheme
 import com.example.tiptracker.ui.theme.titleMediumMono
 import com.example.tiptracker.ui.theme.titleSmallMono
+import com.example.tiptracker.utils.currentLocale
 import com.example.tiptracker.utils.formatCurrency
 import com.example.tiptracker.utils.formatDateForDisplay
+import com.example.tiptracker.utils.formatAgeShort
+import com.example.tiptracker.utils.formatScore
+import com.example.tiptracker.utils.formatScoreChange
 import com.example.tiptracker.utils.formatTipPercent
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
@@ -95,7 +116,10 @@ fun LogDetailPage(
     uiState: LogDetailUiState,
     imageFiles: List<File?>,
     modifier: Modifier = Modifier,
-    onShowPlaceAddress: () -> Unit = {}
+    onShowPlaceAddress: () -> Unit = {},
+    onRank: () -> Unit = {},
+    // False while a matchup dialog is open beneath this page: ranking waits for it to close
+    canStartMatchup: Boolean = true
 ) {
     var selectedImageIndex by remember { mutableStateOf<Int?>(null) }
     val scrollState = rememberScrollState()
@@ -130,6 +154,23 @@ fun LogDetailPage(
             totalPerPerson = uiState.totalPerPerson,
             tipPercent = uiState.tipPercent
         )
+        Spacer(modifier = Modifier.height(12.dp))
+
+        RatingsCard(
+            rating = uiState.rating,
+            eloScore = uiState.eloScore,
+            record = uiState.record,
+            isRanked = uiState.isRanked,
+            eloRank = uiState.eloRank,
+            eloRankOf = uiState.eloRankOf,
+            matchupsToRank = uiState.matchupsToRank,
+            eloTrend = uiState.eloTrend,
+            averageRating = uiState.averageRating,
+            logsNeededToCompare = uiState.logsNeededToCompare,
+            minLogsToCompare = uiState.minLogsToCompare,
+            canStartMatchup = canStartMatchup,
+            onRank = onRank
+        )
         Spacer(modifier = Modifier.height(20.dp))
 
         if (imageFiles.isNotEmpty()) {
@@ -140,27 +181,10 @@ fun LogDetailPage(
             Spacer(modifier = Modifier.height(20.dp))
         }
 
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(text = "Review", style = MaterialTheme.typography.bodyLarge)
-
-            Text(
-                text = buildAnnotatedString {
-                    append("%.1f".format(uiState.rating))
-                    withStyle(
-                        MaterialTheme.typography.bodySmall.toSpanStyle()
-                            .copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ) {
-                        append(" / 10")
-                    }
-                },
-                style = MaterialTheme.typography.titleMedium
-            )
-        }
+        Text(text = "Review", style = MaterialTheme.typography.bodyLarge)
         Text(text = uiState.review, style = MaterialTheme.typography.bodyMedium)
+        // So the end of the review can scroll clear of the floating toolbar
+        Spacer(modifier = Modifier.height(FloatingToolbarDefaults.ContainerSize + FloatingToolbarDefaults.ScreenOffset + 16.dp))
     }
 
     selectedImageIndex?.let { initialPage ->
@@ -171,6 +195,218 @@ fun LogDetailPage(
         )
     }
 }
+
+@Composable
+private fun RatingsCard(
+    rating: Double,
+    eloScore: Int?,
+    record: EloRecord,
+    isRanked: Boolean,
+    eloRank: Int?,
+    eloRankOf: Int,
+    matchupsToRank: Int,
+    eloTrend: EloTrend?,
+    averageRating: Double?,
+    logsNeededToCompare: Int,
+    minLogsToCompare: Int,
+    canStartMatchup: Boolean,
+    onRank: () -> Unit
+) {
+    val locale = currentLocale()
+    val secondary = SpanStyle(color = MaterialTheme.colorScheme.onSurfaceVariant)
+    // Ranked takes enough matchups; until then it can be ranked, or finished if it's had some
+    val ranked = eloScore != null && isRanked
+    val canRank = eloScore != null && !isRanked && logsNeededToCompare == 0
+    val rankLabel = if (record.matchups == 0) "Rank this visit" else "Finish ranking"
+    Card(
+        shape = RoundedCornerShape(4.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.card),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = RATING_ROW_PADDING)
+            ) {
+                FieldLabel("Rating")
+                RatingTrack(
+                    rating = rating,
+                    average = averageRating,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 16.dp)
+                )
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                            append(String.format(locale, "%.1f", rating))
+                        }
+                        withStyle(secondary.merge(MaterialTheme.typography.bodySmall.toSpanStyle())) { append(" / 10") }
+                    },
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (canRank && canStartMatchup) {
+                            Modifier.clickable(role = Role.Button, onClickLabel = rankLabel, onClick = onRank)
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(horizontal = 8.dp, vertical = RATINGS_ROW_PADDING)
+            ) {
+                LabelAndValue(label = "Elo score") {
+                    when {
+                        ranked -> Text(
+                            text = buildAnnotatedString {
+                                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                                    append(formatScore(checkNotNull(eloScore), locale))
+                                }
+                                if (eloRank != null) {
+                                    withStyle(secondary.merge(MaterialTheme.typography.labelMedium.toSpanStyle())) {
+                                        append("  (#$eloRank of $eloRankOf)")
+                                    }
+                                }
+                            },
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        canRank && !canStartMatchup -> Text(
+                            text = "Matchup in progress",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        canRank -> Text(
+                            text = rankLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        else -> Text(
+                            text = "Needs at least $minLogsToCompare logs",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                if (eloScore != null && record.matchups > 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        EloRecordText(
+                            record = record,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        // Partway to ranked, how far, under "Finish ranking"
+                        if (!ranked) {
+                            MatchupProgress(done = record.matchups, total = matchupsToRank)
+                        }
+                        if (ranked && eloTrend != null) {
+                            val age = formatAgeShort(eloTrend.since)
+                            Text(
+                                text = buildAnnotatedString {
+                                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.scoreChange(eloTrend.change), fontWeight = FontWeight.Bold)) {
+                                        append(formatScoreChange(eloTrend.change, locale))
+                                    }
+                                    withStyle(secondary) { append(if (age == "today") " today" else " in last $age") }
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A row's label (with an optional detail under it) on the left, and its value on the right. */
+@Composable
+private fun LabelAndValue(label: String, detail: String? = null, value: @Composable () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.weight(1f)) {
+            FieldLabel(label)
+            if (detail != null) {
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        value()
+    }
+}
+
+@Composable
+private fun RatingTrack(rating: Double, average: Double?, modifier: Modifier = Modifier) {
+    val inactive = MaterialTheme.colorScheme.surfaceContainerHighest
+    val active = MaterialTheme.colorScheme.primary
+    val averageColor = MaterialTheme.colorScheme.onSurface
+    val locale = currentLocale()
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        modifier = modifier
+            .height(TRACK_AREA_HEIGHT)
+            .semantics(mergeDescendants = true) {
+                contentDescription = buildString {
+                    append("${String.format(locale, "%.1f", rating)} out of 10")
+                    if (average != null) append(", your average ${String.format(locale, "%.1f", average)}")
+                }
+            }
+    ) {
+        val width = with(density) { maxWidth.toPx() }
+        val trackHeight = with(density) { TRACK_HEIGHT.toPx() }
+        // Round ends reach half the track's height past the points they're drawn to
+        fun x(value: Double) = trackHeight / 2 + (value / 10.0).toFloat().coerceIn(0f, 1f) * (width - trackHeight)
+
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val y = size.height / 2
+            drawLine(inactive, Offset(trackHeight / 2, y), Offset(size.width - trackHeight / 2, y), strokeWidth = trackHeight, cap = StrokeCap.Round)
+            drawLine(active, Offset(trackHeight / 2, y), Offset(x(rating), y), strokeWidth = trackHeight, cap = StrokeCap.Round)
+            if (average != null) {
+                val half = AVERAGE_TICK_HEIGHT.toPx() / 2
+                drawLine(
+                    averageColor,
+                    Offset(x(average), y - half),
+                    Offset(x(average), y + half),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+        if (average != null) {
+            // Centered over the tick, kept within the track's width
+            var labelWidth by remember { mutableIntStateOf(0) }
+            Text(
+                text = "avg",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .onSizeChanged { labelWidth = it.width }
+                    .offset {
+                        IntOffset(
+                            (x(average) - labelWidth / 2f).roundToInt().coerceIn(0, (width - labelWidth).roundToInt().coerceAtLeast(0)),
+                            0
+                        )
+                    }
+            )
+        }
+    }
+}
+
+// Tall enough for the "avg" label above the track, with the same space below so the track
+// stays centered
+private val TRACK_AREA_HEIGHT = 52.dp
+private val TRACK_HEIGHT = 8.dp
+private val AVERAGE_TICK_HEIGHT = 16.dp
+private val RATINGS_ROW_PADDING = 12.dp
+// The rating row's track area already leaves space above and below the track
+private val RATING_ROW_PADDING = 4.dp
 
 @Composable
 private fun LogStatsCard(

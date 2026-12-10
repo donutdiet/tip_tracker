@@ -1,51 +1,48 @@
 package com.example.tiptracker.ui.tabs.logs
 
-import com.example.tiptracker.ui.theme.card
-import com.example.tiptracker.ui.theme.floating
+import com.example.tiptracker.ui.components.FLOATING_PILL_CLEARANCE
+import com.example.tiptracker.ui.components.FloatingPill
+import com.example.tiptracker.ui.components.LogCard
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.tiptracker.R
 import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.ui.theme.TipTrackerTheme
-import com.example.tiptracker.ui.theme.titleMediumMono
-import com.example.tiptracker.utils.formatCurrency
-import com.example.tiptracker.utils.formatDateForDisplay
-import com.example.tiptracker.utils.formatTipPercent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import com.example.tiptracker.ui.components.EmptyState
+import com.example.tiptracker.ui.components.EmptyStateSketchWidth
+import com.example.tiptracker.ui.components.SketchBar
+import com.example.tiptracker.ui.theme.card
 
 @Composable
 fun LogsListPage(
     uiState: LogsUiState,
     onLogClick: (Int) -> Unit,
-    onOpenMap: () -> Unit
+    onOpenMap: () -> Unit,
+    onNewLog: () -> Unit
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -65,12 +62,15 @@ fun LogsListPage(
                 )
             }
 
-            uiState.logs.isEmpty() -> {
-                Text(
-                    text = "No logs saved",
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
+            uiState.logs.isEmpty() -> EmptyState(
+                sketch = { LogsSketch() },
+                title = "No logs yet",
+                text = "Log a restaurant visit to keep track of what you spent, what you tipped and, " +
+                    "what you thought of it.",
+                action = "Log a visit",
+                actionIcon = R.drawable.add,
+                onAction = onNewLog
+            )
 
             else -> {
                 LazyColumn(
@@ -80,18 +80,17 @@ fun LogsListPage(
                         start = 16.dp,
                         end = 16.dp,
                         top = 4.dp,
-                        bottom = MAP_BUTTON_CLEARANCE
+                        bottom = FLOATING_PILL_CLEARANCE
                     ),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(uiState.logs, key = { it.id }) { log ->
-                        LogItem(
-                            log = log,
-                            onLogItemClick = { onLogClick(log.id) }
-                        )
+                        LogCard(log = log, onClick = { onLogClick(log.id) })
                     }
                 }
-                MapButton(
+                FloatingPill(
+                    text = "Map",
+                    icon = R.drawable.map,
                     onClick = onOpenMap,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -102,129 +101,36 @@ fun LogsListPage(
     }
 }
 
-/** A floating pill that opens the map of the user's places, styled like Google Maps' buttons. */
+/** A sketch of the list to come: three log cards, their text drawn as soft bars, fading down. */
 @Composable
-private fun MapButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.floating,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 6.dp,
-        modifier = modifier
+private fun LogsSketch() {
+    val bar = MaterialTheme.colorScheme.surfaceContainerHighest
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.width(EmptyStateSketchWidth)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.map),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Map", style = MaterialTheme.typography.labelLarge)
-        }
-    }
-}
-
-// The Map button's height plus its margin, with a little extra
-private val MAP_BUTTON_CLEARANCE = 80.dp
-
-@Composable
-private fun LogItem(
-    log: Log,
-    onLogItemClick: () -> Unit
-) {
-    Card(
-        onClick = onLogItemClick,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.card,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(4.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+        listOf(0.55f, 0.7f, 0.45f).forEachIndexed { index, nameWidth ->
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(1f - index * 0.25f)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(MaterialTheme.colorScheme.card)
+                    .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 10.dp, vertical = 9.dp)
             ) {
-                Text(
-                    text = log.restaurantName,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 8.dp)
-                )
-                Text(
-                    text = "$${formatCurrency(log.total)}",
-                    style = MaterialTheme.typography.titleMediumMono
-                )
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.person),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "${log.partySize}",
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.star),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "${log.rating}",
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.hand_meal),
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "${formatTipPercent(log.tipPercent)}%",
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
+                // Name and total, then the stats and date
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SketchBar(widthFraction = nameWidth, color = bar)
+                    Spacer(modifier = Modifier.weight(1f))
+                    SketchBar(widthFraction = 1f, color = bar, modifier = Modifier.width(36.dp))
                 }
-                Text(
-                    text = formatDateForDisplay(log.date),
-                    style = MaterialTheme.typography.labelMedium
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    repeat(3) { SketchBar(widthFraction = 1f, color = bar, height = 6.dp, modifier = Modifier.width(18.dp)) }
+                    Spacer(modifier = Modifier.weight(1f))
+                    SketchBar(widthFraction = 1f, color = bar, height = 6.dp, modifier = Modifier.width(48.dp))
+                }
             }
         }
     }
@@ -263,7 +169,8 @@ fun LogsListPagePreview() {
                 )
             ),
             onLogClick = {},
-            onOpenMap = {}
+            onOpenMap = {},
+            onNewLog = {}
         )
     }
 }

@@ -12,6 +12,7 @@ import org.koin.androidx.compose.koinViewModel
 fun LogsRoot(
     onLogClick: (Int) -> Unit,
     onOpenMap: () -> Unit,
+    onNewLog: () -> Unit,
     viewModel: LogsViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -25,6 +26,7 @@ fun LogsRoot(
     LogsListPage(
         uiState = uiState,
         onLogClick = onLogClick,
-        onOpenMap = onOpenMap
+        onOpenMap = onOpenMap,
+        onNewLog = onNewLog
     )
 }

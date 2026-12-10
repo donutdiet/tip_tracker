@@ -217,3 +217,11 @@ val surfaceContainerLowDarkHighContrast = Color(0xFF1E1F25)
 val surfaceContainerDarkHighContrast = Color(0xFF2F3036)
 val surfaceContainerHighDarkHighContrast = Color(0xFF3A3B41)
 val surfaceContainerHighestDarkHighContrast = Color(0xFF45474C)
+
+// The Rankings podium: first, second and third
+val MedalGold = Color(0xFFD4A72C)
+val MedalSilver = Color(0xFF9EA7B0)
+val MedalBronze = Color(0xFFB8733D)
+
+// A newly ranked visit in the Rankings list, like Spotify's charts' new-entry dot; a soft blue so it stays quiet
+val AccentBlue = Color(0xFF7FA7D9)

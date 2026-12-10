@@ -7,11 +7,18 @@ import com.example.tiptracker.data.TipTrackerDatabase
 import com.example.tiptracker.data.dataStore
 import com.example.tiptracker.data.helper.ImageStorageHelper
 import com.example.tiptracker.data.helper.LocationProvider
+import com.example.tiptracker.data.model.Elo
 import com.example.tiptracker.data.repository.ConnectivityRepository
+import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogImageRepository
 import com.example.tiptracker.data.repository.LogRepository
 import com.example.tiptracker.data.repository.PlacesRepository
 import com.example.tiptracker.data.repository.SettingsRepository
+import com.example.tiptracker.ui.features.matchup.MatchupMode
+import com.example.tiptracker.ui.features.matchup.MatchupViewModel
+import com.example.tiptracker.ui.tabs.rankings.RankingsViewModel
+import com.example.tiptracker.ui.features.unranked.UnrankedViewModel
+import com.example.tiptracker.ui.features.matchuphistory.MatchupHistoryViewModel
 import com.example.tiptracker.ui.features.editlog.EditLogViewModel
 import com.example.tiptracker.ui.features.settings.SettingsViewModel
 import com.example.tiptracker.ui.features.logdetail.LogDetailViewModel
@@ -36,6 +43,7 @@ val appModule = module {
     single { DatabaseProvider.getDatabase(androidContext()) }
     single { get<TipTrackerDatabase>().logDao() }
     single { get<TipTrackerDatabase>().logImageDao() }
+    single { get<TipTrackerDatabase>().matchupDao() }
 
     // Datastore
     single { androidContext().dataStore }
@@ -43,9 +51,11 @@ val appModule = module {
     // Helpers
     single { ImageStorageHelper(androidContext()) }
     single { LocationProvider(androidContext()) }
+    single { Elo() }
 
     // Repository
-    single { LogRepository(get(), get()) }
+    single { LogRepository(get(), get(), get()) }
+    single { EloRepository(get(), get(), get()) }
     single { SettingsRepository(get()) }
     single { PlacesRepository(androidContext()) }
     single { LogImageRepository(get(), get()) }
@@ -59,9 +69,13 @@ val appModule = module {
     viewModel { HomeViewModel(get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get()) }
     viewModel { LogsViewModel(get()) }
-    viewModel { (logId: Int) -> LogDetailViewModel(logId, get(), get(), get()) }
+    viewModel { (logId: Int) -> LogDetailViewModel(logId, get(), get(), get(), get()) }
+    viewModel { (mode: MatchupMode) -> MatchupViewModel(mode, get(), get(), get(), get()) }
+    viewModel { RankingsViewModel(get()) }
+    viewModel { UnrankedViewModel(get()) }
+    viewModel { (logId: Int) -> MatchupHistoryViewModel(logId, get(), get()) }
     viewModel { (logId: Int) -> EditLogViewModel(logId, get(), get(), get(), get()) }
-    viewModel { ProfileViewModel(get()) }
+    viewModel { ProfileViewModel(get(), get()) }
     viewModel { (logId: Int) -> LogImageManagerViewModel(logId, get()) }
     viewModel { MapViewModel(get(), get(), get()) }
 }
@@ -91,5 +105,29 @@ class TipTracker : Application() {
                 android.util.Log.e("TipTracker", "Couldn't clear expired coordinates", e)
             }
         }
+
+        // Once per ELO_REPLAY_VERSION, rebuilds every log's Elo from all ratings and matchups, so
+        // Elo saved by an older version lines up with how it's worked out now. Otherwise only seeds
+        // logs saved before Elo existed (nothing after the first time).
+        appScope.launch {
+            try {
+                val settings = GlobalContext.get().get<SettingsRepository>()
+                val eloRepository = GlobalContext.get().get<EloRepository>()
+                if (settings.eloReplayVersion() < ELO_REPLAY_VERSION) {
+                    eloRepository.replayAll()
+                    settings.saveEloReplayVersion(ELO_REPLAY_VERSION)
+                } else {
+                    eloRepository.seedUnseededLogs()
+                }
+            } catch (e: Exception) {
+                android.util.Log.e("TipTracker", "Couldn't seed Elo", e)
+            }
+        }
+    }
+
+    private companion object {
+        // Raise to replay every log's Elo once more on update, e.g. after changing how seeds or
+        // matchups are worked out. 1: seeds from all ratings (they had depended on save order).
+        const val ELO_REPLAY_VERSION = 1
     }
 }

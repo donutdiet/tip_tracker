@@ -39,7 +39,8 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
-import androidx.navigation3.scene.Scene
+import androidx.navigation3.scene.DialogSceneStrategy
+import androidx.navigation3.scene.SinglePaneSceneStrategy
 import com.example.tiptracker.ui.navigation.Navigator
 import com.example.tiptracker.ui.navigation.NavigationState
 import com.example.tiptracker.ui.navigation.rememberNavigationState
@@ -69,6 +70,14 @@ fun RootActivity() {
             openLogDetail = { navigator.openFullscreen(RootKey.LogDetail(it)) },
             openLogSaved = { navigator.onLogSaved(it) },
             openMap = { navigator.openFullscreen(RootKey.Map) },
+            openNewLog = { navigator.switchTab(TabKey.Home) },
+            openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
+            openUnranked = { navigator.openFullscreen(RootKey.Unranked) },
+            openQuickMatch = { navigator.openFullscreen(RootKey.QuickMatch) },
+            // One of its matchup dialogs is open over it
+            isRankingsCovered = {
+                navigationState.rootBackStack.lastOrNull().let { it == RootKey.RankUnranked || it == RootKey.QuickMatch }
+            },
             snackbarHostState =  navigationState.snackBarHostState
         )
     }
@@ -99,7 +108,16 @@ fun RootActivity() {
             },
             openEditPage = { navigator.openFullscreen(RootKey.EditLog(it)) },
             openImageManager = { navigator.openFullscreen(RootKey.LogImageManager(it)) },
-            openLogDetail = { navigator.openFullscreen(RootKey.LogDetail(it)) }
+            openLogDetail = { navigator.openFullscreen(RootKey.LogDetail(it)) },
+            openMatchup = { navigator.openFullscreen(RootKey.Matchup(it)) },
+            openMatchupHistory = { navigator.openFullscreen(RootKey.MatchupHistory(it)) },
+            openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
+            // A matchup dialog is open somewhere beneath, however deep
+            isMatchupOpen = {
+                navigationState.rootBackStack.any {
+                    it is RootKey.Matchup || it == RootKey.RankUnranked || it == RootKey.QuickMatch
+                }
+            }
         )
     }
 
@@ -115,6 +133,7 @@ fun RootActivity() {
     NavDisplay(
         entries = rootEntries,
         onBack = { navigator.goBack() },
+        sceneStrategies = listOf(DialogSceneStrategy(), SinglePaneSceneStrategy()),
         transitionSpec = { fullScreenTransform(isPop = false) },
         popTransitionSpec = { fullScreenTransform(isPop = true) },
         predictivePopTransitionSpec = { _ -> fullScreenTransform(isPop = true) },

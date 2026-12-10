@@ -8,8 +8,10 @@ import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.data.entity.totalPerPerson
 import com.example.tiptracker.data.model.LogStats
 import com.example.tiptracker.data.model.RatingCount
+import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogRepository
 import com.example.tiptracker.utils.formatCurrency
+import com.example.tiptracker.utils.formatScore
 import com.example.tiptracker.utils.formatTipPercent
 import com.example.tiptracker.utils.roundToTwoDecimals
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,6 +31,9 @@ data class AwardsUiState(
     val mostGenerousTip: Log? = null,
     val largestPartySize: Log? = null,
     val topRated: Log? = null,
+    // The highest Elo any log has reached while ranked, as a display score; none until one's ranked
+    val peakElo: Log? = null,
+    val peakEloScore: Int = 0,
     val lengthiestReview: Log? = null
 ) {
     val allAwards: List<Award> = listOfNotNull(
@@ -62,6 +67,13 @@ data class AwardsUiState(
                 iconRes = R.drawable.star
             )
         },
+        peakElo?.let {
+            Award(
+                title = "Peak Elo",
+                log = it,
+                metric = formatScore(peakEloScore)
+            )
+        },
         lengthiestReview?.let {
             Award(
                 title = "Longest Review",
@@ -90,9 +102,18 @@ data class ProfileUiState(
 )
 
 class ProfileViewModel(
-    logsRepository: LogRepository
+    logsRepository: LogRepository,
+    eloRepository: EloRepository
 ) : ViewModel() {
-    private val awardsFlow = combine(
+    // The record holder, with its log
+    private val peakEloFlow = combine(
+        eloRepository.observePeakElo(),
+        logsRepository.getAllLogs()
+    ) { peak, logs ->
+        peak?.let { (logId, score) -> logs.find { it.id == logId }?.let { it to score } }
+    }
+
+    private val logAwardsFlow = combine(
         logsRepository.getHighestSpendPerPersonLog(),
         logsRepository.getMostGenerousTipLog(),
         logsRepository.getLargestPartySizeLog(),
@@ -106,6 +127,10 @@ class ProfileViewModel(
             topRated = topRated,
             lengthiestReview = longestReview
         )
+    }
+
+    private val awardsFlow = combine(logAwardsFlow, peakEloFlow) { awards, peak ->
+        awards.copy(peakElo = peak?.first, peakEloScore = peak?.second ?: 0)
     }
 
     val uiState = combine(

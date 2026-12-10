@@ -47,8 +47,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +54,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -89,18 +86,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import com.example.tiptracker.R
 import com.example.tiptracker.data.repository.PlaceDetails
+import com.example.tiptracker.ui.components.ListCard
 import com.example.tiptracker.ui.components.PlaceAddress
 import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.data.model.MapPlace
-import com.example.tiptracker.ui.theme.titleMediumMono
 import com.example.tiptracker.utils.formatCurrency
+import com.example.tiptracker.utils.currentLocale
 import com.example.tiptracker.utils.formatDateNumeric
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.GoogleMapOptions
@@ -482,11 +479,20 @@ private fun PlacesMap(
 
         Clustering(
             items = markers,
-            // Zooms in just far enough for the cluster to split apart
+            // Zooms in until the cluster splits apart, then a level further when its places still
+            // fit: just split, the nearest two can be as little as 44dp apart, their circles
+            // nearly touching, which is hard to tap between
             onClusterClick = { cluster ->
                 val positions = cluster.items.map { it.position }
                 val bounds = LatLngBounds.builder().apply { positions.forEach(::include) }.build()
-                val zoom = splitZoom(cluster.position, positions, cameraPositionState.position.zoom)
+                val split = splitZoom(cluster.position, positions, cameraPositionState.position.zoom)
+                val closer = (split + 1).coerceAtMost(MAX_ZOOM)
+                val fits = zoomToFit(
+                    positions,
+                    widthDp = maxWidth.value - (padding.left + padding.right) / density.density,
+                    heightDp = maxHeight.value - (padding.top + padding.bottom) / density.density
+                )
+                val zoom = if (fits >= closer) closer else split
                 scope.launch {
                     cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(bounds.center, zoom))
                 }
@@ -807,16 +813,7 @@ private fun PlaceSummary(place: MapPlace, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun VisitRow(log: Log, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.card,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        shape = RoundedCornerShape(4.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    ListCard(onClick = onClick) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 12.dp)
@@ -867,11 +864,6 @@ private fun PlaceStat(@DrawableRes icon: Int, text: String, description: String)
 private fun formatAverage(value: Double, locale: Locale): String =
     if (value % 1.0 == 0.0) value.toInt().toString() else String.format(locale, "%.1f", value)
 
-// The app's locale, read so that composables update when it changes
-@Composable
-@ReadOnlyComposable
-private fun currentLocale(): Locale = LocalConfiguration.current.locales[0]
-
 @Composable
 private fun VisitStat(@DrawableRes icon: Int, text: String) {
     Row(
@@ -917,16 +909,23 @@ private fun framing(positions: List<LatLng>, widthDp: Float, heightDp: Float): C
     if (positions.isEmpty()) return null
     val bounds = LatLngBounds.builder().apply { positions.forEach(::include) }.build()
     if (positions.size == 1) return CameraPosition.fromLatLngZoom(bounds.center, SINGLE_PLACE_ZOOM)
+    val zoom = minOf(zoomToFit(positions, widthDp, heightDp), SINGLE_PLACE_ZOOM.toDouble())
+    return CameraPosition.fromLatLngZoom(bounds.center, zoom.toFloat())
+}
+
+/**
+ * The closest zoom that shows all [positions], centered, in a [widthDp] by [heightDp] map,
+ * inset by EDGE_PADDING. Unlimited when they're all at one spot.
+ */
+private fun zoomToFit(positions: List<LatLng>, widthDp: Float, heightDp: Float): Double {
     val spanX = positions.maxOf(::worldX) - positions.minOf(::worldX)
     val spanY = positions.maxOf(::worldY) - positions.minOf(::worldY)
     val usableWidth = widthDp - 2 * EDGE_PADDING.value
     val usableHeight = heightDp - 2 * EDGE_PADDING.value
-    val zoom = minOf(
+    return minOf(
         if (spanX > 0) log2(usableWidth / (256 * spanX)) else Double.MAX_VALUE,
-        if (spanY > 0) log2(usableHeight / (256 * spanY)) else Double.MAX_VALUE,
-        SINGLE_PLACE_ZOOM.toDouble()
+        if (spanY > 0) log2(usableHeight / (256 * spanY)) else Double.MAX_VALUE
     )
-    return CameraPosition.fromLatLngZoom(bounds.center, zoom.toFloat())
 }
 
 /**
