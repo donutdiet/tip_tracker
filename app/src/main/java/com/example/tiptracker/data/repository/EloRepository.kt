@@ -248,10 +248,17 @@ class EloRepository(
 
     /** Logs [logId] was compared with too recently to be paired with again. */
     suspend fun opponentsOnCooldown(logId: Int): Set<Int> =
-        matchupDao.opponentsSince(
-            logId,
-            since = now() - TimeUnit.DAYS.toMillis(elo.config.pairCooldownDays.toLong())
-        ).toSet()
+        matchupDao.opponentsSince(logId, since = cooldownStart()).toSet()
+
+    /**
+     * Whether logs [a] and [b] are on the pair cooldown, kept up to date: a pair on screen turns
+     * true once it's compared, including from another matchup dialog.
+     */
+    fun observeOnCooldown(a: Int, b: Int): Flow<Boolean> =
+        matchupDao.observeComparedSince(a, b, since = cooldownStart())
+
+    // Pairs compared since then are on cooldown
+    private fun cooldownStart(): Long = now() - TimeUnit.DAYS.toMillis(elo.config.pairCooldownDays.toLong())
 
     private companion object {
         const val TREND_MATCHUPS = 3

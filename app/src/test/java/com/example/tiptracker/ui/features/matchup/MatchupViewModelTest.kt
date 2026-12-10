@@ -14,6 +14,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -56,6 +57,7 @@ class MatchupViewModelTest {
     private val eloRepository = mockk<EloRepository> {
         coEvery { seedUnseededLogs() } returns 0
         coEvery { opponentsOnCooldown(any()) } returns emptySet()
+        every { observeOnCooldown(any(), any()) } returns flowOf(false)
         every { pairCooldownDays } returns 30
         every { minLogsToCompare } returns 3
         coEvery { matchupsNeeded(any()) } returns 3
@@ -143,6 +145,26 @@ class MatchupViewModelTest {
         assertEquals(3, summary.recaps.size)
         // Three rounds asked at most
         coVerify(exactly = 3) { eloRepository.pickOpponent(1, any(), any()) }
+    }
+
+    @Test
+    fun `a pair compared elsewhere meanwhile is swapped for another opponent`() = runTest(dispatcher) {
+        val comparedElsewhere = MutableStateFlow(false)
+        every { eloRepository.observeOnCooldown(any(), any()) } answers {
+            if (setOf(firstArg<Int>(), secondArg<Int>()) == setOf(1, 2)) comparedElsewhere else flowOf(false)
+        }
+        opponentsInOrder(opponents[0], opponents[1], null)
+        val vm = viewModel(seed = 0)
+        runCurrent()
+        assertEquals(setOf(1, 2), setOfNotNull(vm.uiState.value.top?.id, vm.uiState.value.bottom?.id))
+
+        comparedElsewhere.value = true
+        runCurrent()
+
+        val state = vm.uiState.value
+        assertEquals(setOf(1, 3), setOfNotNull(state.top?.id, state.bottom?.id))
+        assertEquals(1, state.round)
+        coVerify(exactly = 0) { eloRepository.recordMatchup(any(), any(), any(), any()) }
     }
 
     @Test

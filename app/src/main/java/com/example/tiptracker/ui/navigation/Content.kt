@@ -73,6 +73,7 @@ fun EntryProviderScope<NavKey>.rootEntries(
     openMatchup: (Int) -> Unit,
     openMatchupHistory: (Int) -> Unit,
     openRankUnranked: () -> Unit,
+    isMatchupOpen: () -> Boolean,
     snackbarHostState: SnackbarHostState
 ) {
     entry<RootKey.Settings> {
@@ -89,6 +90,8 @@ fun EntryProviderScope<NavKey>.rootEntries(
             onManageImages = openImageManager,
             onRank = openMatchup,
             onOpenMatchups = openMatchupHistory,
+            // Ranking from here would start matchups over the ones already open
+            canStartMatchup = !isMatchupOpen(),
             snackbarHostState = snackbarHostState,
             onLogDeleted = onLogDeleted
         )

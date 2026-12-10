@@ -177,10 +177,12 @@ class MatchupViewModel(
     private val quickMatch get() = mode == MatchupMode.QuickMatch
 
     // The pair on screen as (top, bottom) log ids; observed so edits made from a visit's page
-    // (opened via Details) show on return
+    // (opened via Details) show on return, and so a pair compared elsewhere meanwhile (say,
+    // ranking the same log again from its page) isn't compared twice
     private data class PairIds(val top: Int, val bottom: Int)
     private val pair = MutableStateFlow<PairIds?>(null)
     private val subjectOnTop get() = pair.value?.top == logId
+    private data class ObservedPair(val ids: PairIds, val top: MatchupLog?, val bottom: MatchupLog?, val compared: Boolean)
 
     init {
         viewModelScope.launch {
@@ -200,12 +202,20 @@ class MatchupViewModel(
 
         viewModelScope.launch {
             pair.filterNotNull()
-                .flatMapLatest { ids -> combine(observe(ids.top), observe(ids.bottom)) { top, bottom -> ids to (top to bottom) } }
-                .collect { (ids, logs) ->
-                    val (top, bottom) = logs
+                .flatMapLatest { ids ->
+                    combine(
+                        observe(ids.top),
+                        observe(ids.bottom),
+                        eloRepository.observeOnCooldown(ids.top, ids.bottom)
+                    ) { top, bottom, compared -> ObservedPair(ids, top, bottom, compared) }
+                }
+                .collect { (ids, top, bottom, compared) ->
                     if (pair.value != ids) return@collect
                     if (top == null || bottom == null) {
                         onDeleted(if (top == null) ids.top else ids.bottom)
+                    } else if (compared && _uiState.value.picked == null) {
+                        // Answered elsewhere: another pair takes its place, as for a deleted log
+                        nextPair(sameRound = true)
                     } else {
                         _uiState.update { it.copy(top = top, bottom = bottom) }
                     }

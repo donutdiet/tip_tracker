@@ -111,7 +111,13 @@ fun RootActivity() {
             openLogDetail = { navigator.openFullscreen(RootKey.LogDetail(it)) },
             openMatchup = { navigator.openFullscreen(RootKey.Matchup(it)) },
             openMatchupHistory = { navigator.openFullscreen(RootKey.MatchupHistory(it)) },
-            openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) }
+            openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
+            // A matchup dialog is open somewhere beneath, however deep
+            isMatchupOpen = {
+                navigationState.rootBackStack.any {
+                    it is RootKey.Matchup || it == RootKey.RankUnranked || it == RootKey.QuickMatch
+                }
+            }
         )
     }
 

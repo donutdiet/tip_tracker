@@ -117,7 +117,9 @@ fun LogDetailPage(
     imageFiles: List<File?>,
     modifier: Modifier = Modifier,
     onShowPlaceAddress: () -> Unit = {},
-    onRank: () -> Unit = {}
+    onRank: () -> Unit = {},
+    // False while a matchup dialog is open beneath this page: ranking waits for it to close
+    canStartMatchup: Boolean = true
 ) {
     var selectedImageIndex by remember { mutableStateOf<Int?>(null) }
     val scrollState = rememberScrollState()
@@ -166,6 +168,7 @@ fun LogDetailPage(
             averageRating = uiState.averageRating,
             logsNeededToCompare = uiState.logsNeededToCompare,
             minLogsToCompare = uiState.minLogsToCompare,
+            canStartMatchup = canStartMatchup,
             onRank = onRank
         )
         Spacer(modifier = Modifier.height(20.dp))
@@ -206,6 +209,7 @@ private fun RatingsCard(
     averageRating: Double?,
     logsNeededToCompare: Int,
     minLogsToCompare: Int,
+    canStartMatchup: Boolean,
     onRank: () -> Unit
 ) {
     val locale = currentLocale()
@@ -248,7 +252,7 @@ private fun RatingsCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
-                        if (canRank) {
+                        if (canRank && canStartMatchup) {
                             Modifier.clickable(role = Role.Button, onClickLabel = rankLabel, onClick = onRank)
                         } else {
                             Modifier
@@ -270,6 +274,11 @@ private fun RatingsCard(
                                 }
                             },
                             style = MaterialTheme.typography.bodyLarge
+                        )
+                        canRank && !canStartMatchup -> Text(
+                            text = "Matchup in progress",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         canRank -> Text(
                             text = rankLabel,

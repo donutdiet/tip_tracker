@@ -52,6 +52,15 @@ interface MatchupDao {
     """)
     suspend fun opponentsSince(logId: Int, since: Long): List<Int>
 
+    /** Whether logs [a] and [b] have been compared with each other since [since] (epoch millis). */
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM matchup
+            WHERE ((log_a_id = :a AND log_b_id = :b) OR (log_a_id = :b AND log_b_id = :a)) AND created_at >= :since
+        )
+    """)
+    fun observeComparedSince(a: Int, b: Int, since: Long): Flow<Boolean>
+
     /**
      * Compares two seeded logs: both logs' Elo changes and the matchup is recorded, all or
      * nothing. Returns the recorded matchup.

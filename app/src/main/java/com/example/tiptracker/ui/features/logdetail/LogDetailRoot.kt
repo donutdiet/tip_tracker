@@ -54,6 +54,7 @@ fun LogDetailRoot(
     onOpenMatchups: (Int) -> Unit,
     onLogDeleted: () -> Unit,
     snackbarHostState: SnackbarHostState,
+    canStartMatchup: Boolean = true,
     viewModel: LogDetailViewModel = koinViewModel(parameters = { parametersOf(logId) })
 ) {
     val context = LocalContext.current
@@ -197,7 +198,8 @@ fun LogDetailRoot(
             imageFiles = imageFiles,
             modifier = Modifier.padding(innerPadding),
             onShowPlaceAddress = { viewModel.onAction(LogDetailAction.ShowPlaceAddress) },
-            onRank = { onRank(logId) }
+            onRank = { onRank(logId) },
+            canStartMatchup = canStartMatchup
         )
     }
 
