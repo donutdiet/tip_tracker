@@ -212,7 +212,7 @@ fun TipCalculatorPage(
                                     withStyle(
                                         style = MaterialTheme.typography.titleMediumMono.toSpanStyle()
                                     ) {
-                                        append("$${uiState.formattedTotalPerPerson}")
+                                        append(uiState.formattedTotalPerPerson)
                                     }
                                     append(" each")
                                 },
@@ -239,7 +239,7 @@ fun TipCalculatorPage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "$${uiState.formattedTipAmount}",
+                    text = uiState.formattedTipAmount,
                     style = MaterialTheme.typography.titleLargeMono
                 )
                 IconButton(onClick = { onAction(HomeAction.onRoundUpTipToggle) }) {
@@ -268,7 +268,7 @@ fun TipCalculatorPage(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "$${uiState.formattedTotal}",
+                    uiState.formattedTotal,
                     style = MaterialTheme.typography.titleLargeMono
                 )
                 IconButton(onClick = { onAction(HomeAction.onRoundUpTotalToggle) }) {

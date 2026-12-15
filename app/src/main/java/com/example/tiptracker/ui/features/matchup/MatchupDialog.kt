@@ -60,7 +60,7 @@ import com.example.tiptracker.ui.theme.card
 import com.example.tiptracker.ui.theme.scoreChange
 import com.example.tiptracker.ui.theme.titleSmallMono
 import com.example.tiptracker.utils.currentLocale
-import com.example.tiptracker.utils.formatCurrency
+import com.example.tiptracker.utils.formatMoney
 import com.example.tiptracker.utils.formatDateForDisplay
 import com.example.tiptracker.utils.formatScore
 import com.example.tiptracker.utils.formatScoreChange
@@ -326,7 +326,7 @@ private fun VisitOption(
                                     .padding(end = 8.dp)
                             )
                             Text(
-                                text = "$${formatCurrency(log.total)}",
+                                text = formatMoney(log.total),
                                 style = MaterialTheme.typography.titleSmallMono,
                                 color = MaterialTheme.colorScheme.onSurface
                             )

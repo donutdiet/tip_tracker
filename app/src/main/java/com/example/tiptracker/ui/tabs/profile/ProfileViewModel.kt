@@ -10,7 +10,7 @@ import com.example.tiptracker.data.model.LogStats
 import com.example.tiptracker.data.model.RatingCount
 import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogRepository
-import com.example.tiptracker.utils.formatCurrency
+import com.example.tiptracker.utils.formatMoney
 import com.example.tiptracker.utils.formatScore
 import com.example.tiptracker.utils.formatTipPercent
 import com.example.tiptracker.utils.roundToTwoDecimals
@@ -41,7 +41,7 @@ data class AwardsUiState(
             Award(
                 title = "Highest Spend Per Person",
                 log = it,
-                metric = "$${formatCurrency(it.totalPerPerson.roundToTwoDecimals())}/ea"
+                metric = formatMoney(it.totalPerPerson.roundToTwoDecimals()) + "/ea"
             )
         },
         mostGenerousTip?.let {

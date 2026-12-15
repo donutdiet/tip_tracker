@@ -42,7 +42,7 @@ import com.example.tiptracker.ui.theme.ScreenPadding
 import com.example.tiptracker.ui.theme.TipTrackerTheme
 import com.example.tiptracker.ui.theme.titleMediumMono
 import com.example.tiptracker.ui.theme.titleSmallMono
-import com.example.tiptracker.utils.formatCurrency
+import com.example.tiptracker.utils.formatMoney
 import com.example.tiptracker.utils.formatDateForDisplay
 import com.example.tiptracker.utils.formatTipPercent
 import androidx.compose.foundation.border
@@ -91,7 +91,7 @@ fun ProfilePageContent(
     // With nothing logged the averages would be made up, so they show a dash
     val stats = uiState.logStats
     val hasLogs = stats.totalLogs > 0
-    fun money(value: Double) = if (hasLogs) "$${formatCurrency(value)}" else NO_VALUE
+    fun money(value: Double) = if (hasLogs) formatMoney(value) else NO_VALUE
 
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),

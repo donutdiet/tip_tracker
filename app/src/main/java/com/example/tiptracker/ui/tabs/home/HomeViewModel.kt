@@ -18,7 +18,7 @@ import com.example.tiptracker.ui.components.PlaceNamePrompt
 import com.example.tiptracker.ui.placesearch.PlaceSearchDelegate
 import com.example.tiptracker.ui.placesearch.SelectedPlace
 import com.example.tiptracker.utils.collapseWhitespace
-import com.example.tiptracker.utils.formatCurrency
+import com.example.tiptracker.utils.formatMoney
 import com.example.tiptracker.utils.formatTipPercent
 import com.example.tiptracker.utils.roundToTwoDecimals
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -125,16 +125,16 @@ data class HomeUiState(
         get() = (partySize.toIntOrNull() ?: 0) > 1
 
     val formattedTipAmount: String
-        get() = formatCurrency(tipAmount)
+        get() = formatMoney(tipAmount)
 
     val formattedTotal: String
-        get() = formatCurrency(total)
+        get() = formatMoney(total)
 
     val formattedTotalPerPerson: String
         get() {
             val party = partySize.toDoubleOrNull() ?: 0.0
             val perPerson = (total / party).roundToTwoDecimals()
-            return formatCurrency(perPerson)
+            return formatMoney(perPerson)
         }
 
     val formattedTrueTipPercent: String

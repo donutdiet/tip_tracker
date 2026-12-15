@@ -96,7 +96,7 @@ import com.example.tiptracker.ui.components.ListCard
 import com.example.tiptracker.ui.components.PlaceAddress
 import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.data.model.MapPlace
-import com.example.tiptracker.utils.formatCurrency
+import com.example.tiptracker.utils.formatMoney
 import com.example.tiptracker.utils.currentLocale
 import com.example.tiptracker.utils.formatDateNumeric
 import com.google.android.gms.maps.CameraUpdateFactory
@@ -788,7 +788,7 @@ private fun PlaceSummary(place: MapPlace, modifier: Modifier = Modifier) {
                 ) {
                     PlaceStat(
                         icon = R.drawable.money,
-                        text = "$${formatCurrency(place.averagePerPerson)}",
+                        text = formatMoney(place.averagePerPerson),
                         description = "Average spent per person"
                     )
                     PlaceStat(
@@ -835,7 +835,7 @@ private fun VisitRow(log: Log, onClick: () -> Unit) {
                 VisitStat(R.drawable.star, String.format(currentLocale(), "%.1f", log.rating))
             }
             Text(
-                text = "$${formatCurrency(log.total)}",
+                text = formatMoney(log.total),
                 style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
                 color = MaterialTheme.colorScheme.onSurface
             )

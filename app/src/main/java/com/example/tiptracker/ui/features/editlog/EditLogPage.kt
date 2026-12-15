@@ -1,5 +1,6 @@
 package com.example.tiptracker.ui.features.editlog
 
+import com.example.tiptracker.utils.formatMoney
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -135,7 +136,7 @@ fun EditLogPage(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(text = "Total", style = MaterialTheme.typography.bodyMedium)
-                Text(text = "$${uiState.total}", style = MaterialTheme.typography.titleSmallMono)
+                Text(text = formatMoney(uiState.total), style = MaterialTheme.typography.titleSmallMono)
             }
             Spacer(modifier = Modifier.height(8.dp))
         }

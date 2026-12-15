@@ -101,7 +101,7 @@ import com.example.tiptracker.ui.theme.TipTrackerTheme
 import com.example.tiptracker.ui.theme.titleMediumMono
 import com.example.tiptracker.ui.theme.titleSmallMono
 import com.example.tiptracker.utils.currentLocale
-import com.example.tiptracker.utils.formatCurrency
+import com.example.tiptracker.utils.formatMoney
 import com.example.tiptracker.utils.formatDateForDisplay
 import com.example.tiptracker.utils.formatAgeShort
 import com.example.tiptracker.utils.formatScore
@@ -462,7 +462,7 @@ private fun LogStatsCard(
             ) {
                 Text(text = "Bill", style = MaterialTheme.typography.titleMediumMono)
                 Text(
-                    text = "$${formatCurrency(billAmount)}",
+                    text = formatMoney(billAmount),
                     style = MaterialTheme.typography.titleMediumMono
                 )
             }
@@ -474,7 +474,7 @@ private fun LogStatsCard(
             ) {
                 Text(text = "Tip", style = MaterialTheme.typography.titleMediumMono)
                 Text(
-                    text = "$${formatCurrency(tipAmount)}",
+                    text = formatMoney(tipAmount),
                     style = MaterialTheme.typography.titleMediumMono
                 )
             }
@@ -491,7 +491,7 @@ private fun LogStatsCard(
             ) {
                 Text(text = "Total", style = MaterialTheme.typography.titleMediumMono)
                 Text(
-                    text = "$${formatCurrency(total)}",
+                    text = formatMoney(total),
                     style = MaterialTheme.typography.titleMediumMono,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -505,7 +505,7 @@ private fun LogStatsCard(
             ) {
                 Text(text = "Total per person", style = MaterialTheme.typography.titleSmallMono)
                 Text(
-                    text = "$${formatCurrency(totalPerPerson)}",
+                    text = formatMoney(totalPerPerson),
                     style = MaterialTheme.typography.titleSmallMono
                 )
             }
