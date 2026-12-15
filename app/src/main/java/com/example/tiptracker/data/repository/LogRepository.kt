@@ -26,6 +26,9 @@ class LogRepository(
 
     fun getLogById(id: Int): Flow<Log?> = logDao.getLogById(id)
 
+    /** Logs linked to a place, from Google search or from history. */
+    suspend fun countLinkedLogs(): Int = logDao.countLinkedLogs()
+
     /**
      * Saves [log], with a starting Elo from its rating. A linked place has one name across all
      * its logs, so a log linked to a place renames the place's other logs too. The forms require

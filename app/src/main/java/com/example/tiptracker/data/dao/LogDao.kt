@@ -111,6 +111,9 @@ interface LogDao {
     @Query("SELECT COUNT(*) FROM log")
     suspend fun getLogCount(): Int
 
+    @Query("SELECT COUNT(*) FROM log WHERE place_id IS NOT NULL")
+    suspend fun countLinkedLogs(): Int
+
     @Query("""
         SELECT id, log_a_id AS logAId, log_b_id AS logBId, outcome, elo_a_before AS eloABefore,
             elo_b_before AS eloBBefore, change_a AS changeA, change_b AS changeB

@@ -12,6 +12,7 @@ import com.example.tiptracker.data.repository.ConnectivityRepository
 import com.example.tiptracker.data.repository.LogRepository
 import com.example.tiptracker.data.repository.PlacePrediction
 import com.example.tiptracker.data.repository.PlacesRepository
+import com.example.tiptracker.data.repository.TrialRepository
 import com.example.tiptracker.ui.components.PlaceNamePrompt
 import com.example.tiptracker.ui.placesearch.PlaceSearchDelegate
 import com.example.tiptracker.ui.placesearch.SelectedPlace
@@ -118,6 +119,7 @@ class EditLogViewModel(
     private val logId: Int,
     private val logsRepository: LogRepository,
     private val placesRepository: PlacesRepository,
+    private val trialRepository: TrialRepository,
     locationProvider: LocationProvider,
     connectivityRepository: ConnectivityRepository
 ) : ViewModel() {
@@ -404,6 +406,7 @@ class EditLogViewModel(
                 }
                 // Linked to a place, this also renames the place's other logs
                 logsRepository.updateLog(log)
+                if (state.selectedPlace?.isGooglePick == true) recordGooglePick()
                 _events.send(EditLogEvent.LogUpdated)
             } catch (e: Exception) {
                 _events.send(EditLogEvent.ShowError("Couldn't update your log. Please try again."))
@@ -414,6 +417,15 @@ class EditLogViewModel(
         }
     }
 
+
+    // The log is already saved, so a failure here mustn't report the save as failed
+    private suspend fun recordGooglePick() {
+        try {
+            trialRepository.recordGooglePick()
+        } catch (e: Exception) {
+            android.util.Log.e("EditLogViewModel", "Couldn't count the Google pick", e)
+        }
+    }
 
     private fun checkIfEditsMade(state: EditLogUiState): Boolean {
         val initial = initialUiState ?: return false

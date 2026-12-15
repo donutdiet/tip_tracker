@@ -12,6 +12,7 @@ import com.example.tiptracker.data.repository.ConnectivityRepository
 import com.example.tiptracker.data.repository.LogRepository
 import com.example.tiptracker.data.repository.PlacePrediction
 import com.example.tiptracker.data.repository.PlacesRepository
+import com.example.tiptracker.data.repository.TrialRepository
 import com.example.tiptracker.data.repository.SettingsRepository
 import com.example.tiptracker.ui.components.PlaceNamePrompt
 import com.example.tiptracker.ui.placesearch.PlaceSearchDelegate
@@ -174,6 +175,7 @@ class HomeViewModel(
     private val logsRepository: LogRepository,
     settingsRepository: SettingsRepository,
     private val placesRepository: PlacesRepository,
+    private val trialRepository: TrialRepository,
     locationProvider: LocationProvider,
     connectivityRepository: ConnectivityRepository
 ) : ViewModel() {
@@ -436,6 +438,7 @@ class HomeViewModel(
                 }
                 // Linked to a place, this also renames the place's other logs
                 val id = logsRepository.insertLog(log)
+                if (state.selectedPlace?.isGooglePick == true) recordGooglePick()
                 clearState()
                 _events.send(HomeEvent.LogSaved(id))
             } catch (e: Exception) {
@@ -459,6 +462,15 @@ class HomeViewModel(
         val choices = placeNameChoices(uiState.value.otherNamesAtPlace, name) ?: return null
         val initial = if (nameEditedWhileLinked) choices.first() else choices.maxBy { it.count }
         return PlaceNamePrompt(choices, initial.name)
+    }
+
+    // The log is already saved, so a failure here mustn't report the save as failed
+    private suspend fun recordGooglePick() {
+        try {
+            trialRepository.recordGooglePick()
+        } catch (e: Exception) {
+            android.util.Log.e("HomeViewModel", "Couldn't count the Google pick", e)
+        }
     }
 
     private fun clearState() {

@@ -19,14 +19,17 @@ data class SelectedPlace(
     // Third-party credits Google requires next to looked-up details; may contain HTML links
     val attributions: List<String> = emptyList(),
     val isLoading: Boolean = false,
-    val lookupFailed: Boolean = false
+    val lookupFailed: Boolean = false,
+    // Picked from Google's suggestions in this form, so saving it uses a trial pick. False for a
+    // place linked from history or loaded with a saved log.
+    val isGooglePick: Boolean = false
 ) {
     val hasDetails: Boolean
         get() = name != null || address != null
 
     companion object {
         fun from(prediction: PlacePrediction) =
-            SelectedPlace(prediction.placeId, prediction.name, prediction.address)
+            SelectedPlace(prediction.placeId, prediction.name, prediction.address, isGooglePick = true)
 
         fun from(placeId: String, details: PlaceDetails?) =
             if (details?.address == null) {
