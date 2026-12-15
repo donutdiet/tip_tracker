@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import androidx.compose.ui.semantics.Role
@@ -27,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.tiptracker.ui.components.LabeledSwitch
 import com.example.tiptracker.ui.theme.TipTrackerTheme
@@ -40,6 +42,7 @@ fun SettingsPage(
     onAction: (SettingsAction) -> Unit,
     locationStatus: LocationPermissionStatus,
     onLocationClick: () -> Unit,
+    onPremiumClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     // Use local values to display on UI as user scrolls; only write to DataStore on slider release
@@ -56,6 +59,14 @@ fun SettingsPage(
             .padding(vertical = 4.dp, horizontal = 16.dp)
             .fillMaxSize()
     ) {
+        // Hidden until premium status is known, so it never flips from Upgrade to Premium
+        if (uiState.isPremium != null) {
+            // No inner padding: the row pads itself so its tap ripple fills the box
+            SettingsSection(title = null, contentPadding = PaddingValues(0.dp)) {
+                PremiumSettingRow(isPremium = uiState.isPremium, onClick = onPremiumClick)
+            }
+        }
+
         SettingsSection("Appearance") {
             LabeledSwitch(
                 label = "Dark Mode",
@@ -103,25 +114,60 @@ fun SettingsPage(
     }
 }
 
-/** A titled group of settings on a tinted box (the same surface as the linked-place box). */
+/**
+ * A group of settings on a tinted box (the same surface as the linked-place box), under its
+ * [title] if it has one.
+ */
 @Composable
 private fun SettingsSection(
-    title: String,
+    title: String?,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Text(
-        text = title,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp)
-    )
+    if (title != null) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp)
+        )
+    } else {
+        Spacer(modifier = Modifier.height(16.dp))
+    }
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = MaterialTheme.shapes.extraSmall,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(contentPadding), content = content)
+    }
+}
+
+/** Opens the paywall, or for premium users the Customer Center to manage their plan. */
+@Composable
+private fun PremiumSettingRow(isPremium: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = if (isPremium) "Premium" else "Upgrade to Premium",
+                style = MaterialTheme.typography.labelLarge
+            )
+            Text(
+                text = if (isPremium) {
+                    "Manage your plan or restore purchases."
+                } else {
+                    "Google search, the map, and unlimited Quick match."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -170,7 +216,8 @@ fun SettingsPagePreview() {
             uiState = SettingsState(),
             onAction = {},
             locationStatus = LocationPermissionStatus.CanRequest,
-            onLocationClick = {}
+            onLocationClick = {},
+            onPremiumClick = {}
         )
     }
 }

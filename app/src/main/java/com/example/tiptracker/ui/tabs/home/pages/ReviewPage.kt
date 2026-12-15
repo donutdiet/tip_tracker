@@ -40,7 +40,11 @@ import com.example.tiptracker.ui.theme.TipTrackerTheme
 fun ReviewPage(
     uiState: HomeUiState,
     onAction: (HomeAction) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    googleLocked: Boolean = false,
+    onUpgrade: () -> Unit = {},
+    // Above the restaurant field: the free trial's status (GoogleAccessNotice)
+    header: @Composable () -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -52,6 +56,7 @@ fun ReviewPage(
             .verticalScroll(rememberScrollState())
             .padding(16.dp, 4.dp)
     ) {
+        header()
         PlaceSearchField(
             query = uiState.restaurantName,
             predictions = uiState.predictions,
@@ -66,6 +71,8 @@ fun ReviewPage(
             onClearPlace = { onAction(HomeAction.onClearPlace) },
             onFocused = { onAction(HomeAction.onRestaurantFieldFocus) },
             onShowAddress = { onAction(HomeAction.onShowPlaceAddress) },
+            googleLocked = googleLocked,
+            onUpgrade = onUpgrade,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(modifier = Modifier.height(8.dp))

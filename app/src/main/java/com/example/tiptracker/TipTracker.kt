@@ -87,7 +87,7 @@ val appModule = module {
 
     // ViewModels
     viewModel { HomeViewModel(get(), get(), get(), get(), get(), get()) }
-    viewModel { SettingsViewModel(get()) }
+    viewModel { SettingsViewModel(get(), get()) }
     viewModel { LogsViewModel(get()) }
     viewModel { (logId: Int) -> LogDetailViewModel(logId, get(), get(), get(), get()) }
     viewModel { (mode: MatchupMode) -> MatchupViewModel(mode, get(), get(), get(), get()) }

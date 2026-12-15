@@ -22,11 +22,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.tiptracker.data.repository.ConnectionStatus
-import com.example.tiptracker.data.repository.ConnectivityRepository
-import com.example.tiptracker.ui.components.ConnectionStatusIcon
+import androidx.compose.runtime.CompositionLocalProvider
+import com.example.tiptracker.data.repository.GoogleAccess
+import com.example.tiptracker.data.repository.GoogleAccessRepository
+import com.example.tiptracker.ui.features.premium.LocalOpenPaywall
+import com.example.tiptracker.ui.features.premium.PremiumTopBarButton
 import org.koin.compose.koinInject
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
@@ -62,14 +62,18 @@ fun RootActivity() {
     )
     val navigator = remember { Navigator(navigationState) }
     val rootScope = rememberCoroutineScope()
-    val connectionStatus by koinInject<ConnectivityRepository>()
-        .status.collectAsStateWithLifecycle()
+    val googleAccess = koinInject<GoogleAccessRepository>()
+    val openPaywall = { navigator.openFullscreen(RootKey.Paywall) }
 
     val tabEntryProvider: (NavKey) -> NavEntry<NavKey> = entryProvider {
         tabEntries(
             openLogDetail = { navigator.openFullscreen(RootKey.LogDetail(it)) },
             openLogSaved = { navigator.onLogSaved(it) },
-            openMap = { navigator.openFullscreen(RootKey.Map) },
+            // After the trial the map is Premium
+            openMap = {
+                if (googleAccess.access.value == GoogleAccess.Locked) openPaywall()
+                else navigator.openFullscreen(RootKey.Map)
+            },
             openNewLog = { navigator.switchTab(TabKey.Home) },
             openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
             openUnranked = { navigator.openFullscreen(RootKey.Unranked) },
@@ -87,8 +91,7 @@ fun RootActivity() {
             AppRoot(
                 navigationState = navigationState,
                 navigator = navigator,
-                tabEntryProvider = tabEntryProvider,
-                connectionStatus = connectionStatus
+                tabEntryProvider = tabEntryProvider
             )
         }
         rootEntries(
@@ -112,6 +115,8 @@ fun RootActivity() {
             openMatchup = { navigator.openFullscreen(RootKey.Matchup(it)) },
             openMatchupHistory = { navigator.openFullscreen(RootKey.MatchupHistory(it)) },
             openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
+            openPaywall = openPaywall,
+            openCustomerCenter = { navigator.openFullscreen(RootKey.CustomerCenter) },
             // A matchup dialog is open somewhere beneath, however deep
             isMatchupOpen = {
                 navigationState.rootBackStack.any {
@@ -130,14 +135,16 @@ fun RootActivity() {
         entryProvider = rootEntryProvider
     )
 
-    NavDisplay(
-        entries = rootEntries,
-        onBack = { navigator.goBack() },
-        sceneStrategies = listOf(DialogSceneStrategy(), SinglePaneSceneStrategy()),
-        transitionSpec = { fullScreenTransform(isPop = false) },
-        popTransitionSpec = { fullScreenTransform(isPop = true) },
-        predictivePopTransitionSpec = { _ -> fullScreenTransform(isPop = true) },
-    )
+    CompositionLocalProvider(LocalOpenPaywall provides openPaywall) {
+        NavDisplay(
+            entries = rootEntries,
+            onBack = { navigator.goBack() },
+            sceneStrategies = listOf(DialogSceneStrategy(), SinglePaneSceneStrategy()),
+            transitionSpec = { fullScreenTransform(isPop = false) },
+            popTransitionSpec = { fullScreenTransform(isPop = true) },
+            predictivePopTransitionSpec = { _ -> fullScreenTransform(isPop = true) },
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -146,32 +153,20 @@ fun AppRoot(
     navigationState: NavigationState,
     navigator: Navigator,
     tabEntryProvider: (NavKey) -> NavEntry<NavKey>,
-    connectionStatus: ConnectionStatus,
 ) {
-    val scope = rememberCoroutineScope()
-
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = 56.dp,
                 title = { Text("Tip Tracker", style = MaterialTheme.typography.headlineSmall) },
-                navigationIcon = {
-                    ConnectionStatusIcon(
-                        status = connectionStatus,
-                        onClick = {
-                            scope.launch {
-                                navigationState.snackBarHostState.currentSnackbarData?.dismiss()
-                                navigationState.snackBarHostState.showSnackbar(
-                                    "You're offline. Restaurant search is unavailable."
-                                )
-                            }
-                        }
-                    )
-                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
                 ),
                 actions = {
+                    PremiumTopBarButton(
+                        onOpenPaywall = { navigator.openFullscreen(RootKey.Paywall) },
+                        onOpenPlan = { navigator.openFullscreen(RootKey.CustomerCenter) }
+                    )
                     IconButton(onClick = { navigator.openFullscreen(RootKey.Settings) }) {
                         Icon(
                             painter = painterResource(id = R.drawable.settings),

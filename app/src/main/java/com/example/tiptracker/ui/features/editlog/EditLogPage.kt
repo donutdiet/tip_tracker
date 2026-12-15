@@ -44,7 +44,9 @@ import com.example.tiptracker.utils.formatTipPercent
 fun EditLogPage(
     uiState: EditLogUiState,
     onAction: (EditLogAction) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    googleLocked: Boolean = false,
+    onUpgrade: () -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
 
@@ -187,6 +189,8 @@ fun EditLogPage(
             onClearPlace = { onAction(EditLogAction.ClearPlace) },
             onFocused = { onAction(EditLogAction.RestaurantFieldFocused) },
             onShowAddress = { onAction(EditLogAction.ShowPlaceAddress) },
+            googleLocked = googleLocked,
+            onUpgrade = onUpgrade,
             modifier = Modifier.fillMaxWidth()
         )
 

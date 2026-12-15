@@ -117,6 +117,8 @@ fun LogDetailPage(
     imageFiles: List<File?>,
     modifier: Modifier = Modifier,
     onShowPlaceAddress: () -> Unit = {},
+    // The free trial is used up: "Show address" opens the paywall via onShowPlaceAddress
+    addressLocked: Boolean = false,
     onRank: () -> Unit = {},
     // False while a matchup dialog is open beneath this page: ranking waits for it to close
     canStartMatchup: Boolean = true
@@ -139,7 +141,8 @@ fun LogDetailPage(
             PlaceAddress(
                 details = uiState.placeAddress,
                 isLoading = uiState.isLoadingAddress,
-                onShow = onShowPlaceAddress
+                onShow = onShowPlaceAddress,
+                locked = addressLocked
             )
         }
         Spacer(modifier = Modifier.height(20.dp))

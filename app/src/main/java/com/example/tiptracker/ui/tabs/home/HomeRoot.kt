@@ -19,7 +19,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.example.tiptracker.data.repository.GoogleAccess
 import com.example.tiptracker.ui.components.PlaceNameDialog
+import com.example.tiptracker.ui.features.premium.GoogleAccessNotice
+import com.example.tiptracker.ui.features.premium.LocalOpenPaywall
+import com.example.tiptracker.ui.features.premium.collectGoogleAccess
 import com.example.tiptracker.ui.tabs.home.pages.ReviewPage
 import com.example.tiptracker.ui.tabs.home.pages.TipCalculatorPage
 import com.example.tiptracker.utils.ObserveAsEvents
@@ -36,6 +43,8 @@ fun HomeRoot(
     var currentPage by rememberSaveable { mutableIntStateOf(0) }
     var isResettingOnSave by remember { mutableStateOf(false) } // Scuffed, only used for transition management
     val snackbarScope = rememberCoroutineScope()
+    val googleAccess = collectGoogleAccess()
+    val openPaywall = LocalOpenPaywall.current
 
     ObserveAsEvents(viewModel.events) { event ->
         when (event) {
@@ -96,7 +105,10 @@ fun HomeRoot(
                 ReviewPage(
                     uiState = uiState,
                     onAction = viewModel::onAction,
-                    onBack = { currentPage = 0 }
+                    onBack = { currentPage = 0 },
+                    googleLocked = googleAccess == GoogleAccess.Locked,
+                    onUpgrade = openPaywall,
+                    header = { GoogleAccessNotice(modifier = Modifier.padding(bottom = 12.dp)) }
                 )
             }
         }

@@ -2,6 +2,7 @@ package com.example.tiptracker.ui.features.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.tiptracker.data.repository.PremiumRepository
 import com.example.tiptracker.data.repository.SettingsRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -12,7 +13,9 @@ data class SettingsState(
     val darkMode: Boolean = false,
     val tipPreset1Percent: Int = 10,
     val tipPreset2Percent: Int = 15,
-    val locationPermissionAsked: Boolean = false
+    val locationPermissionAsked: Boolean = false,
+    // Null until known
+    val isPremium: Boolean? = null
 )
 
 sealed interface SettingsAction {
@@ -22,15 +25,19 @@ sealed interface SettingsAction {
     data class setTipPreset2Percent(val value: Int) : SettingsAction
 }
 
-class SettingsViewModel(private val settingsRepository: SettingsRepository): ViewModel() {
+class SettingsViewModel(
+    private val settingsRepository: SettingsRepository,
+    premiumRepository: PremiumRepository
+): ViewModel() {
 
     val uiState = combine(
         settingsRepository.darkMode,
         settingsRepository.tipPreset1Percent,
         settingsRepository.tipPreset2Percent,
-        settingsRepository.locationPermissionAsked
-    ) { darkMode, preset1, preset2, locationAsked ->
-        SettingsState(darkMode, preset1, preset2, locationAsked)
+        settingsRepository.locationPermissionAsked,
+        premiumRepository.isPremium
+    ) { darkMode, preset1, preset2, locationAsked, isPremium ->
+        SettingsState(darkMode, preset1, preset2, locationAsked, isPremium)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),

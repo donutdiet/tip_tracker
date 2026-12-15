@@ -25,6 +25,7 @@ import com.example.tiptracker.data.repository.PlaceDetails
 /**
  * A linked place's address. Looking it up is billed, so it's fetched only once the user taps
  * "Show address", then shown with the attributions Google requires. [failed] offers a retry.
+ * [locked] (the free trial is used up) marks it Premium; [onShow] should then open the paywall.
  */
 @Composable
 fun PlaceAddress(
@@ -32,7 +33,8 @@ fun PlaceAddress(
     isLoading: Boolean,
     onShow: () -> Unit,
     modifier: Modifier = Modifier,
-    failed: Boolean = false
+    failed: Boolean = false,
+    locked: Boolean = false
 ) {
     val address = details?.address
     if (address == null) {
@@ -49,7 +51,7 @@ fun PlaceAddress(
                 .padding(vertical = 4.dp)
         ) {
             Icon(
-                painter = painterResource(R.drawable.location),
+                painter = painterResource(if (locked) R.drawable.lock else R.drawable.location),
                 contentDescription = null,
                 tint = color,
                 modifier = Modifier.size(16.dp)
@@ -58,6 +60,7 @@ fun PlaceAddress(
             Text(
                 text = when {
                     isLoading -> "Loading address…"
+                    locked -> "Show address · Premium"
                     failed -> "Couldn't load the address. Try again"
                     else -> "Show address"
                 },
