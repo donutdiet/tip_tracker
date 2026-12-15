@@ -1,8 +1,11 @@
 package com.example.tiptracker.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.googlefonts.Font
 import androidx.compose.ui.text.googlefonts.GoogleFont
@@ -21,9 +24,19 @@ val bodyFontFamily = FontFamily(
     Font(googleFont = GoogleFont("Inter"), fontProvider = provider, weight = FontWeight.Bold),
 )
 
+// Bundled rather than downloaded: the copy Google Fonts serves to the device drops the
+// "lnum" feature, so Elo scores would render in uneven old-style figures.
+@OptIn(ExperimentalTextApi::class)
 val displayFontFamily = FontFamily(
-    Font(googleFont = GoogleFont("Playfair Display"), fontProvider = provider, weight = FontWeight.Normal),
-    Font(googleFont = GoogleFont("Playfair Display"), fontProvider = provider, weight = FontWeight.Bold),
+    playfairFont(FontWeight.Normal),
+    playfairFont(FontWeight.Bold),
+)
+
+@OptIn(ExperimentalTextApi::class)
+private fun playfairFont(weight: FontWeight) = Font(
+    resId = R.font.playfair_display,
+    weight = weight,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight))
 )
 
 val numberFontFamily = FontFamily(
@@ -50,13 +63,13 @@ val Typography.titleSmallMono : TextStyle get() = titleSmall.copy(
 
 val AppTypography = Typography(
     // Playfair Display — large hero text only
-    displayLarge = baseline.displayLarge.copy(fontFamily = displayFontFamily),
-    displayMedium = baseline.displayMedium.copy(fontFamily = displayFontFamily),
-    displaySmall = baseline.displaySmall.copy(fontFamily = displayFontFamily),
+    displayLarge = baseline.displayLarge.playfair(),
+    displayMedium = baseline.displayMedium.playfair(),
+    displaySmall = baseline.displaySmall.playfair(),
 
-    headlineLarge = baseline.headlineLarge.copy(fontFamily = displayFontFamily),
-    headlineMedium = baseline.headlineMedium.copy(fontFamily = displayFontFamily),
-    headlineSmall = baseline.headlineSmall.copy(fontFamily = displayFontFamily),
+    headlineLarge = baseline.headlineLarge.playfair(),
+    headlineMedium = baseline.headlineMedium.playfair(),
+    headlineSmall = baseline.headlineSmall.playfair(),
 
     // Inter — everything functional
     titleLarge = baseline.titleLarge.copy(
@@ -86,3 +99,8 @@ val AppTypography = Typography(
     labelMedium = baseline.labelMedium.copy(fontFamily = bodyFontFamily),
     labelSmall = baseline.labelSmall.copy(fontFamily = bodyFontFamily),
 )
+/**
+ * Playfair Display with lining figures ("lnum"): its default digits are old-style, so some
+ * drop below the baseline and numbers like Elo scores look uneven.
+ */
+private fun TextStyle.playfair() = copy(fontFamily = displayFontFamily, fontFeatureSettings = "lnum")

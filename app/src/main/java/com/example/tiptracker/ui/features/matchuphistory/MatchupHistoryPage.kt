@@ -108,20 +108,25 @@ fun MatchupHistoryPage(
 private fun Summary(score: Int?, record: EloRecord) {
     val locale = currentLocale()
     Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
-        Row(verticalAlignment = Alignment.Bottom) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Elo score",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = score?.let { formatScore(it, locale) } ?: "—",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            EloRecordText(record = record, style = MaterialTheme.typography.titleSmall)
+        Text(
+            text = "Elo score",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row {
+            Text(
+                text = score?.let { formatScore(it, locale) } ?: "—",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .weight(1f)
+                    .alignByBaseline()
+            )
+            EloRecordText(
+                record = record,
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.alignByBaseline()
+            )
         }
         HorizontalDivider(
             color = MaterialTheme.colorScheme.outlineVariant,
