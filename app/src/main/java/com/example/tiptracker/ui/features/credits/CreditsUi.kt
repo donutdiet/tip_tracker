@@ -26,6 +26,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -122,6 +123,30 @@ private fun CreditsChipContent(credits: Credits, onClick: () -> Unit, modifier: 
 }
 
 /**
+ * What a button costs, shown at the end of its label: a bolt and the number of credits. Only for
+ * free users; a button without it is free.
+ */
+@Composable
+fun CreditCost(modifier: Modifier = Modifier, amount: Int = 1) {
+    val color = LocalContentColor.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(color.copy(alpha = 0.18f))
+            .padding(start = 3.dp, end = 6.dp, top = 2.dp, bottom = 2.dp)
+            .clearAndSetSemantics { contentDescription = "Uses ${creditCount(amount)}" }
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.bolt_filled),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(text = "$amount", style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/**
  * How credits work: the balance, the next refill, and how more logs raise the weekly amount.
  * Also what opens instead of Quick match with no credits left.
  */
@@ -160,7 +185,7 @@ private fun CreditsDialog(
         ) {
             when (credits) {
                 Credits.Loading -> Header(title = "Credits", onClose = onClose)
-                Credits.Unlimited -> UnlimitedCredits(matchupsPerCredit, cooldownDays, onClose)
+                Credits.Unlimited -> UnlimitedCredits(matchupsPerCredit, onClose)
                 is Credits.Limited -> LimitedCredits(credits, matchupsPerCredit, cooldownDays, onClose, onUpgrade)
             }
         }
@@ -169,7 +194,7 @@ private fun CreditsDialog(
 
 /** Laid out like [LimitedCredits], with nothing to count. */
 @Composable
-private fun UnlimitedCredits(matchupsPerCredit: Int, cooldownDays: Int, onClose: () -> Unit) {
+private fun UnlimitedCredits(matchupsPerCredit: Int, onClose: () -> Unit) {
     Header(title = "Credits", onClose = onClose)
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -198,7 +223,7 @@ private fun UnlimitedCredits(matchupsPerCredit: Int, cooldownDays: Int, onClose:
     FactsDivider()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Fact(icon = R.drawable.swords, text = "Quick match any time ($matchupsPerCredit matchups each)")
-        CooldownFact(cooldownDays)
+        Fact(icon = R.drawable.schedule, text = "Out of new matchups? Keep going with rematches")
     }
 }
 
@@ -240,7 +265,7 @@ private fun LimitedCredits(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Fact(icon = R.drawable.swords, text = "1 credit = 1 Quick match ($matchupsPerCredit matchups)")
         Fact(icon = R.drawable.leaderboard, text = "Ranking newly saved logs is free")
-        CooldownFact(cooldownDays)
+        Fact(icon = R.drawable.schedule, text = cooldownRule(cooldownDays))
     }
     Spacer(modifier = Modifier.height(20.dp))
     Button(
@@ -385,9 +410,8 @@ private fun FactsDivider() {
     )
 }
 
-@Composable
-private fun CooldownFact(days: Int) =
-    Fact(icon = R.drawable.schedule, text = "The same two visits can't be matched again for $days days")
+/** The pair cooldown, worded the same wherever it comes up. */
+fun cooldownRule(days: Int) = "The same two visits can't be matched again for $days days"
 
 /** One thing to know about credits: an icon and a short line. */
 @Composable

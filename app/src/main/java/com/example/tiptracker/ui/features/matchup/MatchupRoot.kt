@@ -3,8 +3,11 @@ package com.example.tiptracker.ui.features.matchup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.ui.features.credits.collectCredits
+import com.example.tiptracker.ui.features.premium.LocalOpenPaywall
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import org.koin.core.parameter.parametersOf
 
 /** Ranks one log, every log not ranked yet, or a Quick match session ([mode]), in the matchup dialog. */
@@ -19,14 +22,19 @@ fun MatchupRoot(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val credits = collectCredits()
+    val eloRepository = koinInject<EloRepository>()
     MatchupDialog(
         uiState = uiState,
         credits = credits,
+        cooldownDays = eloRepository.pairCooldownDays,
+        rematchHours = eloRepository.rematchCooldownHours,
         onPick = { viewModel.onAction(MatchupAction.Pick(it)) },
         onNext = { viewModel.onAction(MatchupAction.Next) },
         onKeepGoing = {
             if (credits.isOut) onOutOfCredits() else viewModel.onAction(MatchupAction.KeepGoing)
         },
+        onRematch = { viewModel.onAction(MatchupAction.Rematch) },
+        onUpgrade = LocalOpenPaywall.current,
         onClose = onClose,
         onOpenLog = onOpenLog
     )

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -58,12 +60,15 @@ import com.example.tiptracker.ui.components.LogPhoto
 import com.example.tiptracker.ui.components.ScoreChange
 import com.example.tiptracker.ui.theme.card
 import com.example.tiptracker.data.repository.Credits
-import com.example.tiptracker.ui.features.credits.creditCount
+import com.example.tiptracker.ui.features.credits.cooldownRule
+import com.example.tiptracker.ui.features.credits.CreditCost
+import com.example.tiptracker.ui.theme.MedalGoldDeep
 import com.example.tiptracker.ui.theme.scoreChange
 import com.example.tiptracker.ui.theme.titleSmallMono
 import com.example.tiptracker.utils.currentLocale
 import com.example.tiptracker.utils.formatMoney
 import com.example.tiptracker.utils.formatDateForDisplay
+import com.example.tiptracker.utils.formatDaysAgo
 import com.example.tiptracker.utils.formatScore
 import com.example.tiptracker.utils.formatScoreChange
 import com.example.tiptracker.utils.formatTipPercent
@@ -76,29 +81,41 @@ import com.example.tiptracker.utils.formatTipPercent
 fun MatchupDialog(
     uiState: MatchupUiState,
     credits: Credits,
+    cooldownDays: Int,
+    rematchHours: Int,
     onPick: (MatchupPick) -> Unit,
     onNext: () -> Unit,
     onKeepGoing: () -> Unit,
+    onRematch: () -> Unit,
+    onUpgrade: () -> Unit,
     onClose: () -> Unit,
     onOpenLog: (Int) -> Unit
 ) {
     val top = uiState.top
     val bottom = uiState.bottom
     val summary = uiState.summary
+    // With every pair on cooldown: rematches for premium users, or that premium has them
+    val rematchOffer = when (credits) {
+        Credits.Unlimited -> RematchOffer("Keep ranking", isUpgrade = false, onClick = onRematch)
+        is Credits.Limited -> RematchOffer("Rematch with Premium", isUpgrade = true, onClick = onUpgrade)
+        Credits.Loading -> null
+    }
+    val noPairs = uiState.noOpponents as? NoOpponents.NothingToMatch
     // Nothing to compare, or comparing can't go on: a notice in place of the matchup
     val notice: Pair<String, String>? = when {
         summary != null || (top != null && bottom != null) || uiState.isLoading -> null
         else -> when (val reason = uiState.noOpponents) {
             is NoOpponents.AllMatchedUpRecently -> "Nothing to compare" to
-                "This visit has already been matched up with each of your other logs in the last " +
-                "${reason.days} days. Try again later, or after logging more visits."
+                "You've matched this visit with all your other logs. ${cooldownRule(reason.days)}."
             is NoOpponents.TooFewLogs -> "Nothing to compare" to
                 "Ranking needs at least ${reason.minLogs} logs."
-            NoOpponents.NothingToRank -> "Nothing to rank" to
-                "Every visit that can be ranked right now is ranked. Try again later, or after logging more visits."
-            is NoOpponents.NothingToMatch -> "Nothing to match up" to
-                "Every close pair of visits has been matched up in the last ${reason.days} days. " +
-                "Try again later, or after logging more visits."
+            is NoOpponents.NothingToRank -> "Nothing to rank" to if (reason.onCooldown) {
+                "You've matched the visits left to rank with all your other logs. ${cooldownRule(cooldownDays)}."
+            } else {
+                "Every visit is ranked. New logs can be ranked once you save them."
+            }
+            is NoOpponents.NothingToMatch -> "You're all caught up" to
+                noPairsText(credits, reason.canRematch, reason.days, rematchHours)
             null -> "Can't compare" to (uiState.errorMessage ?: "Something went wrong. Try again later.")
         }
     }
@@ -111,7 +128,12 @@ fun MatchupDialog(
             .padding(horizontal = 16.dp)
     ) {
         if (notice != null) {
-            Notice(title = notice.first, text = notice.second, onClose = onClose)
+            Notice(
+                title = notice.first,
+                text = notice.second,
+                onClose = onClose,
+                offer = rematchOffer.takeIf { noPairs?.canRematch == true }
+            )
             return@Surface
         }
         Column(modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)) {
@@ -139,6 +161,7 @@ fun MatchupDialog(
             if (uiState.rounds > 0 && summary == null) {
                 Spacer(modifier = Modifier.height(12.dp))
                 RoundProgress(round = uiState.round, rounds = uiState.rounds)
+                uiState.lastMatchedAt?.let { LastMatched(it) }
             }
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -146,16 +169,20 @@ fun MatchupDialog(
                 summary != null && summary.isSession -> SessionSummary(
                     summary = summary,
                     credits = credits,
+                    rematchOffer = rematchOffer.takeIf { summary.canRematch },
+                    noPairsText = noPairsText(credits, summary.canRematch, cooldownDays, rematchHours),
                     onDone = onClose,
                     onKeepGoing = onKeepGoing
                 )
                 summary != null -> Summary(
                     summary = summary,
+                    cooldownDays = cooldownDays,
                     onDone = onClose,
                     onNext = onNext
                 )
                 top != null && bottom != null -> Choices(
                     round = uiState.round,
+                    rounds = uiState.rounds,
                     // Only from the log's own page is one card "This log"; elsewhere both link to their pages
                     rankingId = uiState.subjectId?.takeIf { uiState.fromLogPage } ?: -1,
                     top = top,
@@ -197,10 +224,11 @@ private fun RoundProgress(round: Int, rounds: Int) {
     }
 }
 
-/** The two visits, then "Too close to call"; Next saves the choice. */
+/** The two visits, then "Too close to call"; the button saves the choice and moves on. */
 @Composable
 private fun Choices(
     round: Int,
+    rounds: Int,
     // The log being ranked: already open beneath the dialog, so it has no Details link
     rankingId: Int,
     top: MatchupLog,
@@ -260,7 +288,11 @@ private fun Choices(
                     .height(48.dp)
             ) {
                 Text(
-                    text = if (picked != null && result == null) "Saving…" else "Next",
+                    text = when {
+                        picked != null && result == null -> "Saving…"
+                        round < rounds -> "Next matchup"
+                        else -> "See results"
+                    },
                     style = MaterialTheme.typography.labelLarge
                 )
             }
@@ -425,7 +457,7 @@ private fun DrawOption(selected: Boolean, enabled: Boolean, onSelect: () -> Unit
 }
 
 @Composable
-private fun Summary(summary: MatchupSummary, onDone: () -> Unit, onNext: () -> Unit) {
+private fun Summary(summary: MatchupSummary, cooldownDays: Int, onDone: () -> Unit, onNext: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
         ScoreRow(
             label = "This visit",
@@ -445,6 +477,9 @@ private fun Summary(summary: MatchupSummary, onDone: () -> Unit, onNext: () -> U
                     modifier = Modifier.padding(top = 12.dp)
                 )
             }
+        }
+        if (summary.exhausted) {
+            SummaryNote("You've matched this visit with all your other logs. ${cooldownRule(cooldownDays)}.")
         }
         if (summary.remaining > 0) {
             // Ranking several: on to the next, or stop here (what's been answered is kept)
@@ -500,6 +535,8 @@ private fun Summary(summary: MatchupSummary, onDone: () -> Unit, onNext: () -> U
 private fun SessionSummary(
     summary: MatchupSummary,
     credits: Credits,
+    rematchOffer: RematchOffer?,
+    noPairsText: String,
     onDone: () -> Unit,
     onKeepGoing: () -> Unit
 ) {
@@ -514,12 +551,7 @@ private fun SessionSummary(
             )
         }
         if (summary.exhausted) {
-            Text(
-                text = "That's every matchup available for now.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 8.dp)
-            )
+            SummaryNote(noPairsText)
         }
         if (summary.canKeepGoing) {
             Row(
@@ -545,12 +577,12 @@ private fun SessionSummary(
                         .height(48.dp)
                 ) {
                     Text("Keep going", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    if (credits is Credits.Limited) CreditCost(modifier = Modifier.padding(start = 8.dp))
                 }
             }
-            if (credits is Credits.Limited) {
+            if (credits.isOut) {
                 Text(
-                    text = if (credits.isOut) "You're out of credits."
-                    else "Keep going uses 1 credit. You have ${creditCount(credits.balance)}.",
+                    text = "You're out of credits.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -558,6 +590,8 @@ private fun SessionSummary(
                         .padding(top = 10.dp)
                 )
             }
+        } else if (rematchOffer != null) {
+            RematchButtons(offer = rematchOffer, onDone = onDone, modifier = Modifier.padding(top = 16.dp))
         } else {
             Button(
                 onClick = onDone,
@@ -570,6 +604,90 @@ private fun SessionSummary(
                 Text("Done", style = MaterialTheme.typography.labelLarge)
             }
         }
+    }
+}
+
+/** Why there are no more matchups after these results. */
+@Composable
+private fun SummaryNote(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 12.dp)
+    )
+}
+
+/** Why Quick match has no new pair, and what can be done about it. */
+private fun noPairsText(credits: Credits, canRematch: Boolean, cooldownDays: Int, rematchHours: Int): String = when {
+    credits == Credits.Unlimited && canRematch ->
+        "You've matched every pair of visits in the last $cooldownDays days. " +
+            "Keep going with rematches, which still count toward your scores."
+    // Premium, so only the shorter wait applies
+    credits == Credits.Unlimited ->
+        "You've matched every pair of visits in the last $rematchHours hours. " +
+            "Come back later to rematch them."
+    canRematch && credits is Credits.Limited ->
+        "You've matched every pair of visits. ${cooldownRule(cooldownDays)}, unless you have Premium."
+    else -> "You've matched every pair of visits. ${cooldownRule(cooldownDays)}."
+}
+
+/** What to offer when only rematches are left; [isUpgrade] when it takes premium. */
+private data class RematchOffer(val label: String, val isUpgrade: Boolean, val onClick: () -> Unit)
+
+/** Done, then the [offer], gold like the app's other upgrade buttons if it's one. */
+@Composable
+private fun RematchButtons(offer: RematchOffer, onDone: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        OutlinedButton(
+            onClick = onDone,
+            shape = RoundedCornerShape(4.dp),
+            modifier = Modifier
+                .weight(1f)
+                .height(48.dp)
+        ) {
+            Text("Done", style = MaterialTheme.typography.labelLarge)
+        }
+        Button(
+            onClick = offer.onClick,
+            shape = RoundedCornerShape(4.dp),
+            colors = if (offer.isUpgrade) {
+                ButtonDefaults.buttonColors(containerColor = MedalGoldDeep, contentColor = Color.White)
+            } else {
+                ButtonDefaults.buttonColors()
+            },
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier
+                .weight(2f)
+                .height(48.dp)
+        ) {
+            Text(offer.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+        }
+    }
+}
+
+/** On a rematch, when the two were last compared. Not who won, which would sway the answer. */
+@Composable
+private fun LastMatched(at: Long) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.padding(top = 10.dp)
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.schedule),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = "Last matched ${formatDaysAgo(at)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -609,7 +727,7 @@ private fun ScoreRow(
     }
 }
 @Composable
-private fun Notice(title: String, text: String, onClose: () -> Unit) {
+private fun Notice(title: String, text: String, onClose: () -> Unit, offer: RematchOffer? = null) {
     IconMessage(
         icon = R.drawable.leaderboard,
         title = title,
@@ -618,13 +736,17 @@ private fun Notice(title: String, text: String, onClose: () -> Unit) {
             .fillMaxWidth()
             .padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 20.dp),
         action = {
-            Button(
-                onClick = onClose,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Text("OK")
+            if (offer != null) {
+                RematchButtons(offer = offer, onDone = onClose)
+            } else {
+                Button(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Text("OK")
+                }
             }
         }
     )

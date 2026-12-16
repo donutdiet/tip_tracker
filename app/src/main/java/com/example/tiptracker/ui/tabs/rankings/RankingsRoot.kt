@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.tiptracker.data.repository.Credits
+import com.example.tiptracker.ui.features.credits.collectCredits
 import kotlinx.coroutines.delay
 import org.koin.androidx.compose.koinViewModel
 
@@ -42,6 +44,7 @@ fun RankingsRoot(
     }
     RankingsPage(
         uiState = shown,
+        quickMatchCosts = collectCredits() is Credits.Limited,
         onLogClick = onLogClick,
         onRankUnranked = onRankUnranked,
         onOpenUnranked = onOpenUnranked,

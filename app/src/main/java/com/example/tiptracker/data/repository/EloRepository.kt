@@ -19,6 +19,8 @@ import com.example.tiptracker.data.model.Rankings
 import com.example.tiptracker.data.model.RankingsList
 import com.example.tiptracker.data.model.UnrankedVisit
 import com.example.tiptracker.data.model.peakElo
+import com.example.tiptracker.data.model.Rematch
+import com.example.tiptracker.data.model.oldestRematch
 import com.example.tiptracker.data.model.rankLogs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -149,6 +151,9 @@ class EloRepository(
     /** Days before the same two logs can be compared again. */
     val pairCooldownDays: Int get() = elo.config.pairCooldownDays
 
+    /** Hours before premium users can rematch two logs. */
+    val rematchCooldownHours: Int get() = elo.config.rematchCooldownHours
+
     /** How many more logs the user needs before logs can be compared; 0 once they can. */
     fun observeLogsNeededToCompare(): Flow<Int> = logDao.observeLogCount().map { count ->
         (minLogsToCompare - count).coerceAtLeast(0)
@@ -209,6 +214,17 @@ class EloRepository(
         return null
     }
 
+    /**
+     * A pair to compare again although it's on cooldown, for premium users once [quickMatchPair]
+     * has none left: the one compared longest ago (see [oldestRematch]).
+     */
+    suspend fun rematchPair(exclude: Set<Int> = emptySet()): Rematch? = oldestRematch(
+        matchups = matchupDao.observeAll().first().map(::rankingMatchup),
+        logIds = logDao.getSeededLogs().mapTo(HashSet()) { it.id },
+        before = now() - TimeUnit.HOURS.toMillis(elo.config.rematchCooldownHours.toLong()),
+        exclude = exclude
+    )
+
     /** How many matchups a Quick match session asks at a time. */
     val quickMatchRounds: Int get() = elo.config.quickMatchRounds
 
@@ -256,6 +272,10 @@ class EloRepository(
      */
     fun observeOnCooldown(a: Int, b: Int): Flow<Boolean> =
         matchupDao.observeComparedSince(a, b, since = cooldownStart())
+
+    /** Whether [rematch]'s logs have been compared again since, kept up to date. */
+    fun observeRematched(rematch: Rematch): Flow<Boolean> =
+        matchupDao.observeComparedSince(rematch.logAId, rematch.logBId, since = rematch.lastMatchedAt + 1)
 
     // Pairs compared since then are on cooldown
     private fun cooldownStart(): Long = now() - TimeUnit.DAYS.toMillis(elo.config.pairCooldownDays.toLong())

@@ -1,10 +1,13 @@
 package com.example.tiptracker.ui.features.matchup
 
+import androidx.lifecycle.SavedStateHandle
 import com.example.tiptracker.data.entity.Matchup
 import com.example.tiptracker.data.entity.MatchupSource
 import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.data.model.MatchupOutcome
 import com.example.tiptracker.data.model.Elo
+import com.example.tiptracker.data.model.Rematch
+import com.example.tiptracker.data.repository.Credits
 import com.example.tiptracker.data.repository.CreditsRepository
 import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogImageRepository
@@ -13,8 +16,6 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.unmockkStatic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,6 +66,8 @@ class MatchupViewModelTest {
         every { minLogsToCompare } returns 3
         coEvery { matchupsNeeded(any()) } returns 3
         every { quickMatchRounds } returns 2
+        coEvery { rematchPair(any()) } returns null
+        every { observeRematched(any()) } returns flowOf(false)
         coEvery { recordMatchup(any(), any(), any(), any()) } answers {
             Matchup(
                 logAId = firstArg(), logBId = secondArg(), outcome = thirdArg(),
@@ -74,23 +77,27 @@ class MatchupViewModelTest {
         }
     }
 
-    private val creditsRepository = mockk<CreditsRepository>(relaxUnitFun = true)
+    private val credits = MutableStateFlow<Credits>(Credits.Unlimited)
+    private val creditsRepository = mockk<CreditsRepository>(relaxUnitFun = true) {
+        every { credits } returns this@MatchupViewModelTest.credits
+    }
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After
-    fun tearDown() {
-        Dispatchers.resetMain()
-        unmockkStatic(android.util.Log::class)
-    }
+    fun tearDown() = Dispatchers.resetMain()
 
     private fun opponentsInOrder(vararg logs: Log?) {
         coEvery { eloRepository.pickOpponent(1, any(), any()) } returnsMany logs.toList()
     }
 
-    private fun viewModel(seed: Int, mode: MatchupMode = MatchupMode.Calibrate(1)) =
-        MatchupViewModel(mode, logRepository, imageRepository, eloRepository, creditsRepository, elo, Random(seed))
+    private fun viewModel(
+        seed: Int,
+        mode: MatchupMode = MatchupMode.Calibrate(1),
+        saved: SavedStateHandle = SavedStateHandle()
+    ) =
+        MatchupViewModel(mode, logRepository, imageRepository, eloRepository, creditsRepository, elo, saved, Random(seed))
 
     @Test
     fun `tapping the ranked log's card is a win for it, wherever it's shown`() = runTest(dispatcher) {
@@ -260,7 +267,7 @@ class MatchupViewModelTest {
         coEvery { eloRepository.unrankedIds() } returns emptyList()
         val vm = viewModel(seed = 0, mode = MatchupMode.RankUnranked)
         advanceUntilIdle()
-        assertEquals(NoOpponents.NothingToRank, vm.uiState.value.noOpponents)
+        assertEquals(NoOpponents.NothingToRank(onCooldown = false), vm.uiState.value.noOpponents)
     }
 
     @Test
@@ -305,42 +312,46 @@ class MatchupViewModelTest {
         coEvery { eloRepository.quickMatchPair(any(), any()) } returns null
         val none = viewModel(seed = 1, mode = MatchupMode.QuickMatch)
         advanceUntilIdle()
-        assertEquals(NoOpponents.NothingToMatch(30), none.uiState.value.noOpponents)
+        assertEquals(NoOpponents.NothingToMatch(30, canRematch = false), none.uiState.value.noOpponents)
     }
 
     @Test
-    fun `quick match costs a credit at its first answer, and another for each keep going`() = runTest(dispatcher) {
+    fun `quick match costs a credit when its first pair opens, and another for each keep going`() = runTest(dispatcher) {
         coEvery { eloRepository.quickMatchPair(any(), any()) } returns (subject to opponents[0])
         val vm = viewModel(seed = 0, mode = MatchupMode.QuickMatch)
         advanceUntilIdle()
-        coVerify(exactly = 0) { creditsRepository.spend() }
+        coVerify(exactly = 1) { creditsRepository.spend() }
 
-        // Both rounds together cost one
+        // The rest of its pairs are included
         repeat(2) {
             vm.onAction(MatchupAction.Pick(MatchupPick.TOP))
             advanceUntilIdle()
-            coVerify(exactly = 1) { creditsRepository.spend() }
         }
+        assertEquals(true, vm.uiState.value.summary?.canKeepGoing)
+        coVerify(exactly = 1) { creditsRepository.spend() }
 
         vm.onAction(MatchupAction.KeepGoing)
-        advanceUntilIdle()
-        coVerify(exactly = 1) { creditsRepository.spend() }
-        vm.onAction(MatchupAction.Pick(MatchupPick.TOP))
         advanceUntilIdle()
         coVerify(exactly = 2) { creditsRepository.spend() }
     }
 
     @Test
-    fun `an answer that couldn't be saved costs nothing`() = runTest(dispatcher) {
-        mockkStatic(android.util.Log::class)
-        every { android.util.Log.e(any(), any(), any()) } returns 0
-        coEvery { eloRepository.quickMatchPair(any(), any()) } returns (subject to opponents[0])
-        coEvery { eloRepository.recordMatchup(any(), any(), any(), any()) } throws IllegalStateException()
-        val vm = viewModel(seed = 0, mode = MatchupMode.QuickMatch)
-        advanceUntilIdle()
-        vm.onAction(MatchupAction.Pick(MatchupPick.TOP))
+    fun `finding no pair costs nothing`() = runTest(dispatcher) {
+        coEvery { eloRepository.quickMatchPair(any(), any()) } returns null
+        viewModel(seed = 0, mode = MatchupMode.QuickMatch)
         advanceUntilIdle()
         coVerify(exactly = 0) { creditsRepository.spend() }
+    }
+
+    @Test
+    fun `coming back after the app was closed in the background doesn't cost another credit`() = runTest(dispatcher) {
+        coEvery { eloRepository.quickMatchPair(any(), any()) } returns (subject to opponents[0])
+        val saved = SavedStateHandle()
+        repeat(2) {
+            viewModel(seed = 0, mode = MatchupMode.QuickMatch, saved = saved)
+            advanceUntilIdle()
+        }
+        coVerify(exactly = 1) { creditsRepository.spend() }
     }
 
     @Test
@@ -351,5 +362,43 @@ class MatchupViewModelTest {
         vm.onAction(MatchupAction.Pick(MatchupPick.TOP))
         advanceUntilIdle()
         coVerify(exactly = 0) { creditsRepository.spend() }
+    }
+
+    @Test
+    fun `with every pair on cooldown, premium can go on with rematches`() = runTest(dispatcher) {
+        coEvery { eloRepository.quickMatchPair(any(), any()) } returnsMany listOf(subject to opponents[0], null)
+        coEvery { eloRepository.rematchPair(any()) } returns Rematch(3, 4, lastMatchedAt = 123)
+        // A rematch is on cooldown by definition, which mustn't swap it for another
+        every { eloRepository.observeOnCooldown(3, 4) } returns flowOf(true)
+        every { eloRepository.observeOnCooldown(4, 3) } returns flowOf(true)
+        val vm = viewModel(seed = 0, mode = MatchupMode.QuickMatch)
+        advanceUntilIdle()
+        assertEquals(null, vm.uiState.value.lastMatchedAt)
+        vm.onAction(MatchupAction.Pick(MatchupPick.TOP))
+        advanceUntilIdle()
+        // Asked first, rather than going straight on
+        assertEquals(true, vm.uiState.value.summary?.canRematch)
+
+        vm.onAction(MatchupAction.Rematch)
+        advanceUntilIdle()
+        val state = vm.uiState.value
+        assertEquals(setOf(3, 4), setOf(state.top?.id, state.bottom?.id))
+        assertEquals(123L, state.lastMatchedAt)
+        assertEquals(1, state.round)
+    }
+
+    @Test
+    fun `free users see there are rematches but can't start them`() = runTest(dispatcher) {
+        credits.value = Credits.Limited(balance = 2, nextRefill = java.time.LocalDate.of(2026, 12, 18), logCount = 5)
+        coEvery { eloRepository.quickMatchPair(any(), any()) } returns null
+        coEvery { eloRepository.rematchPair(any()) } returns Rematch(3, 4, lastMatchedAt = 123)
+        val vm = viewModel(seed = 0, mode = MatchupMode.QuickMatch)
+        advanceUntilIdle()
+        val before = vm.uiState.value
+        assertEquals(NoOpponents.NothingToMatch(days = 30, canRematch = true), before.noOpponents)
+
+        vm.onAction(MatchupAction.Rematch)
+        advanceUntilIdle()
+        assertEquals(before, vm.uiState.value)
     }
 }

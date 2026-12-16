@@ -95,7 +95,7 @@ val appModule = module {
     viewModel { SettingsViewModel(get(), get()) }
     viewModel { LogsViewModel(get()) }
     viewModel { (logId: Int) -> LogDetailViewModel(logId, get(), get(), get(), get()) }
-    viewModel { (mode: MatchupMode) -> MatchupViewModel(mode, get(), get(), get(), get(), get()) }
+    viewModel { (mode: MatchupMode) -> MatchupViewModel(mode, get(), get(), get(), get(), get(), get()) }
     viewModel { RankingsViewModel(get()) }
     viewModel { UnrankedViewModel(get()) }
     viewModel { (logId: Int) -> MatchupHistoryViewModel(logId, get(), get()) }
