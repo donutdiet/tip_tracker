@@ -1,5 +1,7 @@
 package com.example.tiptracker.ui.features.map
 
+import com.example.tiptracker.ui.components.FLOATING_BUTTON_HEIGHT
+import com.example.tiptracker.ui.components.FLOATING_BUTTON_ELEVATION
 import com.example.tiptracker.ui.theme.card
 import com.example.tiptracker.ui.theme.floating
 import androidx.annotation.DrawableRes
@@ -277,7 +279,7 @@ fun MapRoot(
                 onClick = onBack,
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.floating,
-                shadowElevation = 4.dp,
+                shadowElevation = FLOATING_BUTTON_ELEVATION,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
@@ -674,7 +676,7 @@ private fun MapStatus(uiState: MapUiState, modifier: Modifier = Modifier) {
         shape = RoundedCornerShape(BACK_BUTTON_SIZE / 2),
         color = MaterialTheme.colorScheme.floating,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = 4.dp,
+        shadowElevation = FLOATING_BUTTON_ELEVATION,
         modifier = modifier
     ) {
         Box(
@@ -963,7 +965,7 @@ private const val MAP_COVER_FALLBACK_MS = 1_500L
 private const val MARKERS_SETTLE_MS = 300L
 private val LIGHT_MAP_PLACEHOLDER = Color(0xFFEEF0F1)
 private val DARK_MAP_PLACEHOLDER = Color(0xFF212121)
-private val BACK_BUTTON_SIZE = 44.dp
+private val BACK_BUTTON_SIZE = FLOATING_BUTTON_HEIGHT
 private val DRAG_HANDLE_HEIGHT = 24.dp
 // Where the sheet's text starts from either edge
 private val SHEET_INSET = 24.dp

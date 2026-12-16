@@ -1,5 +1,10 @@
 package com.example.tiptracker.ui.tabs.rankings
 
+import com.example.tiptracker.ui.components.FLOATING_BUTTON_BORDER
+import com.example.tiptracker.ui.components.FLOATING_BUTTON_PADDING
+import com.example.tiptracker.ui.components.FLOATING_BUTTON_ICON_SIZE
+import com.example.tiptracker.ui.components.FLOATING_BUTTON_HEIGHT
+import com.example.tiptracker.ui.components.FLOATING_BUTTON_ELEVATION
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.TransformOrigin
@@ -182,22 +187,26 @@ private fun QuickMatchButton(
     modifier: Modifier = Modifier
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
-    val height = SplitButtonDefaults.SmallContainerHeight
-    val elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp, pressedElevation = 6.dp)
+    // Sized like the app's other floating buttons (the Logs tab's Map pill)
+    val height = FLOATING_BUTTON_HEIGHT
+    val elevation = ButtonDefaults.buttonElevation(
+        defaultElevation = FLOATING_BUTTON_ELEVATION,
+        pressedElevation = FLOATING_BUTTON_ELEVATION
+    )
     SplitButtonLayout(
         modifier = modifier,
         leadingButton = {
             SplitButtonDefaults.LeadingButton(
                 onClick = onQuickMatch,
                 shapes = SplitButtonDefaults.leadingButtonShapesFor(height),
-                contentPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(height),
+                contentPadding = PaddingValues(start = FLOATING_BUTTON_PADDING, end = 16.dp),
                 elevation = elevation,
                 modifier = Modifier.heightIn(min = height)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.swords),
                     contentDescription = null,
-                    modifier = Modifier.size(SplitButtonDefaults.leadingButtonIconSizeFor(height))
+                    modifier = Modifier.size(FLOATING_BUTTON_ICON_SIZE)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Quick match", style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -215,7 +224,7 @@ private fun QuickMatchButton(
                         containerColor = MaterialTheme.colorScheme.floating,
                         contentColor = MaterialTheme.colorScheme.primary
                     ),
-                    border = BorderStroke(SIDE_BORDER_WIDTH, MaterialTheme.colorScheme.primary),
+                    border = BorderStroke(FLOATING_BUTTON_BORDER, MaterialTheme.colorScheme.primary),
                     contentPadding = SplitButtonDefaults.trailingButtonContentPaddingFor(height),
                     elevation = elevation,
                     modifier = Modifier
@@ -786,4 +795,3 @@ private val NEW_DOT_SIZE = 8.dp
 // Between the menu and the button it opens from
 private val MENU_GAP = 8.dp
 private const val MENU_ANIMATION_MS = 120
-private val SIDE_BORDER_WIDTH = 1.5.dp
