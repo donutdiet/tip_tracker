@@ -4,14 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.tiptracker.data.model.RankedVisit
 import com.example.tiptracker.data.model.UnrankedVisit
-import com.example.tiptracker.data.repository.CreditsRepository
 import com.example.tiptracker.data.repository.EloRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 data class RankingsUiState(
     val isLoading: Boolean = true,
@@ -29,10 +27,7 @@ data class RankingsUiState(
 )
 
 /** The Rankings tab: ranked visits by Elo score with their weekly trend, then those not ranked yet. */
-class RankingsViewModel(
-    eloRepository: EloRepository,
-    private val creditsRepository: CreditsRepository
-) : ViewModel() {
+class RankingsViewModel(eloRepository: EloRepository) : ViewModel() {
 
     val uiState: StateFlow<RankingsUiState> = combine(
         eloRepository.observeRankingsList(),
@@ -56,9 +51,4 @@ class RankingsViewModel(
         }
         // Collected afresh when the tab is shown again, which also moves the trend's cutoff on
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), RankingsUiState())
-
-    /** The tab is on screen: adds a credit refill that came due while the app stayed open. */
-    fun onShown() {
-        viewModelScope.launch { creditsRepository.refresh() }
-    }
 }

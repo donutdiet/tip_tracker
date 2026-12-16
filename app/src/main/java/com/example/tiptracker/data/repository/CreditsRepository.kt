@@ -19,6 +19,9 @@ import java.time.LocalDate
 
 /** What the user can spend on Quick match. */
 sealed interface Credits {
+    /** A free user with nothing left to spend. */
+    val isOut: Boolean get() = this is Limited && balance == 0
+
     /** Premium status or the balance hasn't loaded yet. */
     data object Loading : Credits
 

@@ -57,6 +57,8 @@ import com.example.tiptracker.ui.components.IconStat
 import com.example.tiptracker.ui.components.LogPhoto
 import com.example.tiptracker.ui.components.ScoreChange
 import com.example.tiptracker.ui.theme.card
+import com.example.tiptracker.data.repository.Credits
+import com.example.tiptracker.ui.features.credits.creditCount
 import com.example.tiptracker.ui.theme.scoreChange
 import com.example.tiptracker.ui.theme.titleSmallMono
 import com.example.tiptracker.utils.currentLocale
@@ -73,6 +75,7 @@ import com.example.tiptracker.utils.formatTipPercent
 @Composable
 fun MatchupDialog(
     uiState: MatchupUiState,
+    credits: Credits,
     onPick: (MatchupPick) -> Unit,
     onNext: () -> Unit,
     onKeepGoing: () -> Unit,
@@ -142,6 +145,7 @@ fun MatchupDialog(
             when {
                 summary != null && summary.isSession -> SessionSummary(
                     summary = summary,
+                    credits = credits,
                     onDone = onClose,
                     onKeepGoing = onKeepGoing
                 )
@@ -490,10 +494,15 @@ private fun Summary(summary: MatchupSummary, onDone: () -> Unit, onNext: () -> U
 
 /**
  * A Quick match session's results: every visit it moved, biggest moves first, then Keep going
- * for another round, or a note when no pair is left.
+ * for another round (with what it costs a free user), or a note when no pair is left.
  */
 @Composable
-private fun SessionSummary(summary: MatchupSummary, onDone: () -> Unit, onKeepGoing: () -> Unit) {
+private fun SessionSummary(
+    summary: MatchupSummary,
+    credits: Credits,
+    onDone: () -> Unit,
+    onKeepGoing: () -> Unit
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
         summary.moves.forEachIndexed { index, move ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -537,6 +546,17 @@ private fun SessionSummary(summary: MatchupSummary, onDone: () -> Unit, onKeepGo
                 ) {
                     Text("Keep going", style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 }
+            }
+            if (credits is Credits.Limited) {
+                Text(
+                    text = if (credits.isOut) "You're out of credits."
+                    else "Keep going uses 1 credit. You have ${creditCount(credits.balance)}.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(top = 10.dp)
+                )
             }
         } else {
             Button(

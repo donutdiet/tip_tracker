@@ -8,6 +8,7 @@ import androidx.navigation3.scene.DialogSceneStrategy
 import com.example.tiptracker.ui.features.matchup.MatchupMode
 import com.example.tiptracker.ui.features.matchup.MatchupRoot
 import com.example.tiptracker.ui.features.matchuphistory.MatchupHistoryRoot
+import com.example.tiptracker.ui.features.credits.CreditsRoot
 import com.example.tiptracker.ui.features.editlog.EditLogRoot
 import com.example.tiptracker.ui.features.logdetail.LogDetailRoot
 import com.example.tiptracker.ui.features.logimagemanager.LogImageManagerRoot
@@ -78,6 +79,8 @@ fun EntryProviderScope<NavKey>.rootEntries(
     isMatchupOpen: () -> Boolean,
     openPaywall: () -> Unit,
     openCustomerCenter: () -> Unit,
+    openCredits: () -> Unit,
+    upgradeFromCredits: () -> Unit,
     snackbarHostState: SnackbarHostState
 ) {
     entry<RootKey.Settings> {
@@ -162,8 +165,15 @@ fun EntryProviderScope<NavKey>.rootEntries(
         MatchupRoot(
             mode = MatchupMode.QuickMatch,
             onClose = navigateBack,
-            onOpenLog = openLogDetail
+            onOpenLog = openLogDetail,
+            onOutOfCredits = openCredits
         )
+    }
+
+    entry<RootKey.Credits>(
+        metadata = DialogSceneStrategy.dialog(DialogProperties(usePlatformDefaultWidth = false))
+    ) {
+        CreditsRoot(onClose = navigateBack, onUpgrade = upgradeFromCredits)
     }
 
     entry<RootKey.MatchupHistory> { key ->
