@@ -89,6 +89,8 @@ import com.example.tiptracker.ui.components.SectionHeader
 import com.example.tiptracker.ui.components.rememberWidestTextWidth
 import com.example.tiptracker.ui.theme.MedalBronze
 import com.example.tiptracker.ui.theme.MedalGold
+import com.example.tiptracker.ui.theme.MedalTint
+import com.example.tiptracker.ui.theme.MedalBorderWidth
 import com.example.tiptracker.ui.theme.MedalSilver
 import com.example.tiptracker.ui.theme.AccentBlue
 import com.example.tiptracker.ui.theme.card
@@ -513,7 +515,7 @@ private fun PodiumSketch() {
                     .fillMaxWidth()
                     .alpha(1f - (rank - 1) * 0.2f)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(medal.copy(alpha = MEDAL_TINT).compositeOver(MaterialTheme.colorScheme.card))
+                    .background(medal.copy(alpha = MedalTint).compositeOver(MaterialTheme.colorScheme.card))
                     .border(BorderStroke(1.5.dp, medal), RoundedCornerShape(4.dp))
                     .padding(horizontal = 10.dp, vertical = 9.dp)
             ) {
@@ -626,8 +628,8 @@ private fun RankedRow(visit: RankedVisit, rankWidth: Dp, onClick: () -> Unit, mo
         onClick = onClick,
         modifier = modifier,
         // The top three outlined in their medal's color over a faint wash of it, their rank in it too
-        border = medal?.let { BorderStroke(MEDAL_BORDER_WIDTH, it) },
-        containerColor = medal?.copy(alpha = MEDAL_TINT)?.compositeOver(MaterialTheme.colorScheme.card)
+        border = medal?.let { BorderStroke(MedalBorderWidth, it) },
+        containerColor = medal?.copy(alpha = MedalTint)?.compositeOver(MaterialTheme.colorScheme.card)
             ?: MaterialTheme.colorScheme.card,
         leftWidth = rankWidth,
         topLeft = {
@@ -772,7 +774,6 @@ private const val ARROW_DOWN = "▼"
 private const val THIN_SPACE = " "
 // The arrows a little smaller than the number beside them
 private const val ARROW_SCALE = 0.8f
-private val MEDAL_BORDER_WIDTH = 2.dp
 // Below each two-line row and header, and below each one-line row
 private val ROW_GAP = 8.dp
 // The progress toward comparing, under the too-few-logs empty state
@@ -781,7 +782,6 @@ private val COMPACT_ROW_GAP = 1.dp
 // Two-line rows down to this rank, once the list is longer; one-line rows after
 private const val FULL_ROWS = 25
 // How much of the medal's color tints the top three rows
-private const val MEDAL_TINT = 0.08f
 private val NEW_DOT_SIZE = 8.dp
 // Between the menu and the button it opens from
 private val MENU_GAP = 8.dp

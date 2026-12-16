@@ -1,6 +1,22 @@
 package com.example.tiptracker.ui.features.settings
 
+import com.example.tiptracker.ui.theme.MedalGoldDeep
+import androidx.compose.ui.graphics.Color
+import com.example.tiptracker.ui.theme.card
+import com.example.tiptracker.ui.theme.MedalTint
+import com.example.tiptracker.ui.theme.MedalBorderWidth
 import com.example.tiptracker.ui.components.AppSlider
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.res.painterResource
+import com.example.tiptracker.R
+import com.example.tiptracker.ui.theme.MedalGold
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -61,10 +77,11 @@ fun SettingsPage(
     ) {
         // Hidden until premium status is known, so it never flips from Upgrade to Premium
         if (uiState.isPremium != null) {
-            // No inner padding: the row pads itself so its tap ripple fills the box
-            SettingsSection(title = null, contentPadding = PaddingValues(0.dp)) {
-                PremiumSettingRow(isPremium = uiState.isPremium, onClick = onPremiumClick)
-            }
+            PremiumCard(
+                isPremium = uiState.isPremium,
+                onClick = onPremiumClick,
+                modifier = Modifier.padding(top = 16.dp)
+            )
         }
 
         SettingsSection("Appearance") {
@@ -143,30 +160,72 @@ private fun SettingsSection(
     }
 }
 
-/** Opens the paywall, or for premium users the Customer Center to manage their plan. */
+/**
+ * The membership card at the top: the crown in the medal gold on a gold-tinted card, set apart from
+ * the plain settings below. Free users get the benefits and an Upgrade button (opens the
+ * paywall); premium users see it's active, and the card opens the Customer Center.
+ */
 @Composable
-private fun PremiumSettingRow(isPremium: Boolean, onClick: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+private fun PremiumCard(isPremium: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.extraSmall,
+        // Like a Rankings top-three row in gold
+        color = MedalGold.copy(alpha = MedalTint).compositeOver(MaterialTheme.colorScheme.card),
+        border = BorderStroke(MedalBorderWidth, MedalGold),
+        modifier = modifier.fillMaxWidth()
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = if (isPremium) "Premium" else "Upgrade to Premium",
-                style = MaterialTheme.typography.labelLarge
-            )
-            Text(
-                text = if (isPremium) {
-                    "Manage your plan or restore purchases."
-                } else {
-                    "Google search, the map, and unlimited Quick match."
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(MedalGold.copy(alpha = 0.2f), CircleShape)
+            ) {
+                Icon(
+                    painter = painterResource(if (isPremium) R.drawable.crown_filled else R.drawable.crown),
+                    contentDescription = null,
+                    tint = MedalGold,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = "Premium", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = if (isPremium) {
+                        "Active · Manage your plan"
+                    } else {
+                        "Restaurant autocomplete, the map, and unlimited matchups"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            if (isPremium) {
+                Icon(
+                    painter = painterResource(R.drawable.keyboard_arrow_up),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .rotate(90f)
+                )
+            } else {
+                // Not a separate button: the whole card is the tap target
+                Text(
+                    text = "Upgrade",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color.White,
+                    modifier = Modifier
+                        .background(MedalGoldDeep, MaterialTheme.shapes.extraSmall)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                )
+            }
         }
     }
 }
