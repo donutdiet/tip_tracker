@@ -1,7 +1,14 @@
 package com.example.tiptracker.ui.features.premium
 
+import com.example.tiptracker.ui.theme.card
+import com.example.tiptracker.ui.theme.MedalGoldDeep
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -115,32 +119,34 @@ private fun GoogleAccessNoticeContent(
 
 @Composable
 private fun TrialNotice(picksUsed: Int, modifier: Modifier = Modifier) {
-    NoticeSurface(modifier) {
+    val left = TRIAL_GOOGLE_PICKS - picksUsed
+    NoticeCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             NoticeIcon()
-            Text(
-                text = "$picksUsed of $TRIAL_GOOGLE_PICKS free Google picks used",
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Google Maps search: $left free ${if (left == 1) "use" else "uses"} left",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = "Links the address and adds a pin to the map.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
-        Text(
-            text = "Saving a log with a restaurant from Google suggestions uses one.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 2.dp)
-        )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(top = 8.dp)
+            modifier = Modifier.padding(top = 10.dp)
         ) {
             MatchupProgress(
                 done = picksUsed,
                 total = TRIAL_GOOGLE_PICKS,
-                unit = "free Google picks used",
+                unit = "free Google Maps uses",
                 fill = true,
+                color = MedalGold,
+                // The default gray gets lost on the gold card in dark mode, and a faint gold looks filled
+                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f),
                 modifier = Modifier.weight(1f)
             )
             Spacer(modifier = Modifier.width(10.dp))
@@ -157,16 +163,20 @@ private fun TrialNotice(picksUsed: Int, modifier: Modifier = Modifier) {
 
 @Composable
 private fun UpgradeBanner(onUpgrade: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    NoticeSurface(modifier, endPadding = 0.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    NoticeCard(modifier, endPadding = 4.dp) {
+        Row(verticalAlignment = Alignment.Top) {
             NoticeIcon()
-            Text(
-                text = "Search Google Maps with Premium",
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Search Google Maps with Premium",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                Text(
+                    text = "Suggestions still come from your past logs.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.close),
@@ -176,26 +186,27 @@ private fun UpgradeBanner(onUpgrade: () -> Unit, onDismiss: () -> Unit, modifier
                 )
             }
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(end = 12.dp)
-        ) {
-            Text(
-                text = "Suggestions still come from your past logs.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            FilledTonalButton(onClick = onUpgrade) {
-                Text("Upgrade", style = MaterialTheme.typography.labelLarge)
-            }
-        }
+        // Under the text, lined up with it, in the deep gold of the Settings card's button
+        Text(
+            text = "Upgrade",
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White,
+            modifier = Modifier
+                .padding(start = NOTICE_ICON_BOX + NOTICE_ICON_GAP, top = 10.dp, bottom = 2.dp)
+                .clip(MaterialTheme.shapes.extraSmall)
+                .background(MedalGoldDeep)
+                .clickable(role = Role.Button, onClick = onUpgrade)
+                .padding(horizontal = 14.dp, vertical = 7.dp)
+        )
     }
 }
 
+/**
+ * A gold wash like the Premium card in Settings, but stronger and with no outline: on the form,
+ * outlined boxes are the fields to fill in.
+ */
 @Composable
-private fun NoticeSurface(
+private fun NoticeCard(
     modifier: Modifier,
     endPadding: Dp = 12.dp,
     content: @Composable () -> Unit
@@ -203,24 +214,36 @@ private fun NoticeSurface(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(start = 12.dp, end = endPadding, top = 8.dp, bottom = 10.dp)
+            .clip(MaterialTheme.shapes.extraSmall)
+            .background(MedalGold.copy(alpha = NOTICE_TINT).compositeOver(MaterialTheme.colorScheme.card))
+            .padding(start = 12.dp, end = endPadding, top = 12.dp, bottom = 12.dp)
     ) {
         content()
     }
 }
 
+/** The crown in the medal gold, on a soft gold circle like the Settings card's. */
 @Composable
 private fun NoticeIcon() {
-    Icon(
-        painter = painterResource(R.drawable.crown),
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(18.dp)
-    )
-    Spacer(modifier = Modifier.width(8.dp))
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(NOTICE_ICON_BOX)
+            .background(MedalGold.copy(alpha = 0.2f), CircleShape)
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.crown),
+            contentDescription = null,
+            tint = MedalGold,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+    Spacer(modifier = Modifier.width(NOTICE_ICON_GAP))
 }
+
+private const val NOTICE_TINT = 0.16f
+private val NOTICE_ICON_BOX = 36.dp
+private val NOTICE_ICON_GAP = 12.dp
 
 @Preview(showBackground = true, widthDp = 360)
 @Composable
