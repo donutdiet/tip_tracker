@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import org.koin.androidx.compose.koinViewModel
@@ -25,6 +27,7 @@ fun RankingsRoot(
     viewModel: RankingsViewModel = koinViewModel()
 ) {
     val live by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onShown() }
     val covered = isCovered()
     var shown by remember { mutableStateOf(live) }
     var heldWhileCovered by remember { mutableStateOf(false) }

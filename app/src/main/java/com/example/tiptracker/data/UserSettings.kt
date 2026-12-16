@@ -23,4 +23,8 @@ object SettingsKeys {
     val GOOGLE_PICKS_SEEDED = booleanPreferencesKey("google_picks_seeded")
     // When the post-trial "Search Google Maps with Premium" banner was last dismissed (epoch ms)
     val UPGRADE_BANNER_DISMISSED_AT = longPreferencesKey("upgrade_banner_dismissed_at")
+    // A free user's credits and the last Friday refill they include (epoch day); both unset while
+    // premium (see CreditsRepository). Stored under neutral names, as "credits" may be renamed.
+    val CREDIT_BALANCE = intPreferencesKey("match_balance")
+    val CREDITS_REFILLED_ON = longPreferencesKey("match_balance_refilled_on")
 }

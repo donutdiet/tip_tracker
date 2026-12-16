@@ -5,6 +5,7 @@ import com.example.tiptracker.data.entity.MatchupSource
 import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.data.model.MatchupOutcome
 import com.example.tiptracker.data.model.Elo
+import com.example.tiptracker.data.repository.CreditsRepository
 import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogImageRepository
 import com.example.tiptracker.data.repository.LogRepository
@@ -12,6 +13,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,18 +74,23 @@ class MatchupViewModelTest {
         }
     }
 
+    private val creditsRepository = mockk<CreditsRepository>(relaxUnitFun = true)
+
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        Dispatchers.resetMain()
+        unmockkStatic(android.util.Log::class)
+    }
 
     private fun opponentsInOrder(vararg logs: Log?) {
         coEvery { eloRepository.pickOpponent(1, any(), any()) } returnsMany logs.toList()
     }
 
     private fun viewModel(seed: Int, mode: MatchupMode = MatchupMode.Calibrate(1)) =
-        MatchupViewModel(mode, logRepository, imageRepository, eloRepository, elo, Random(seed))
+        MatchupViewModel(mode, logRepository, imageRepository, eloRepository, creditsRepository, elo, Random(seed))
 
     @Test
     fun `tapping the ranked log's card is a win for it, wherever it's shown`() = runTest(dispatcher) {
@@ -298,5 +306,50 @@ class MatchupViewModelTest {
         val none = viewModel(seed = 1, mode = MatchupMode.QuickMatch)
         advanceUntilIdle()
         assertEquals(NoOpponents.NothingToMatch(30), none.uiState.value.noOpponents)
+    }
+
+    @Test
+    fun `quick match costs a credit at its first answer, and another for each keep going`() = runTest(dispatcher) {
+        coEvery { eloRepository.quickMatchPair(any(), any()) } returns (subject to opponents[0])
+        val vm = viewModel(seed = 0, mode = MatchupMode.QuickMatch)
+        advanceUntilIdle()
+        coVerify(exactly = 0) { creditsRepository.spend() }
+
+        // Both rounds together cost one
+        repeat(2) {
+            vm.onAction(MatchupAction.Pick(MatchupPick.TOP))
+            advanceUntilIdle()
+            coVerify(exactly = 1) { creditsRepository.spend() }
+        }
+
+        vm.onAction(MatchupAction.KeepGoing)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { creditsRepository.spend() }
+        vm.onAction(MatchupAction.Pick(MatchupPick.TOP))
+        advanceUntilIdle()
+        coVerify(exactly = 2) { creditsRepository.spend() }
+    }
+
+    @Test
+    fun `an answer that couldn't be saved costs nothing`() = runTest(dispatcher) {
+        mockkStatic(android.util.Log::class)
+        every { android.util.Log.e(any(), any(), any()) } returns 0
+        coEvery { eloRepository.quickMatchPair(any(), any()) } returns (subject to opponents[0])
+        coEvery { eloRepository.recordMatchup(any(), any(), any(), any()) } throws IllegalStateException()
+        val vm = viewModel(seed = 0, mode = MatchupMode.QuickMatch)
+        advanceUntilIdle()
+        vm.onAction(MatchupAction.Pick(MatchupPick.TOP))
+        advanceUntilIdle()
+        coVerify(exactly = 0) { creditsRepository.spend() }
+    }
+
+    @Test
+    fun `ranking a log is free`() = runTest(dispatcher) {
+        opponentsInOrder(opponents[0], null)
+        val vm = viewModel(seed = 0)
+        advanceUntilIdle()
+        vm.onAction(MatchupAction.Pick(MatchupPick.TOP))
+        advanceUntilIdle()
+        coVerify(exactly = 0) { creditsRepository.spend() }
     }
 }

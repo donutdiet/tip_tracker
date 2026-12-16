@@ -39,6 +39,10 @@ class LogRepository(
     /** Saves an edited [log], keeping its Elo (see [LogDao.updateKeepingElo]) and naming its place. */
     suspend fun updateLog(log: Log) = logDao.updateKeepingElo(log, elo)
 
+    suspend fun getLogCount(): Int = logDao.getLogCount()
+
+    fun observeLogCount(): Flow<Int> = logDao.observeLogCount()
+
     /**
      * The names on the user's logs at [placeId], except [editingLogId] (the log being edited),
      * so a form can say which of them saving will rename.

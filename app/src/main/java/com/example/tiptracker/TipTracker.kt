@@ -9,6 +9,7 @@ import com.example.tiptracker.data.helper.ImageStorageHelper
 import com.example.tiptracker.data.helper.LocationProvider
 import com.example.tiptracker.data.model.Elo
 import com.example.tiptracker.data.repository.ConnectivityRepository
+import com.example.tiptracker.data.repository.CreditsRepository
 import com.example.tiptracker.data.repository.GoogleAccessRepository
 import com.example.tiptracker.data.repository.NoBillingPremiumRepository
 import com.example.tiptracker.data.repository.PremiumRepository
@@ -67,7 +68,7 @@ val appModule = module {
     single { SettingsRepository(get()) }
     single { PlacesRepository(androidContext(), get()) }
 
-    // Premium and the free trial
+    // Premium, the free trial and credits
     single<PremiumRepository> {
         // Purchases is configured in TipTracker.onCreate exactly when there's a key
         if (BuildConfig.REVENUECAT_API_KEY.isNotEmpty()) {
@@ -78,6 +79,10 @@ val appModule = module {
     }
     single { TrialRepository(get(), get()) }
     single { GoogleAccessRepository(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
+    // Created at startup, so refills are added then
+    single(createdAtStart = true) {
+        CreditsRepository(get(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    }
     single { LogImageRepository(get(), get()) }
     single {
         ConnectivityRepository(
@@ -90,8 +95,8 @@ val appModule = module {
     viewModel { SettingsViewModel(get(), get()) }
     viewModel { LogsViewModel(get()) }
     viewModel { (logId: Int) -> LogDetailViewModel(logId, get(), get(), get(), get()) }
-    viewModel { (mode: MatchupMode) -> MatchupViewModel(mode, get(), get(), get(), get()) }
-    viewModel { RankingsViewModel(get()) }
+    viewModel { (mode: MatchupMode) -> MatchupViewModel(mode, get(), get(), get(), get(), get()) }
+    viewModel { RankingsViewModel(get(), get()) }
     viewModel { UnrankedViewModel(get()) }
     viewModel { (logId: Int) -> MatchupHistoryViewModel(logId, get(), get()) }
     viewModel { (logId: Int) -> EditLogViewModel(logId, get(), get(), get(), get(), get()) }

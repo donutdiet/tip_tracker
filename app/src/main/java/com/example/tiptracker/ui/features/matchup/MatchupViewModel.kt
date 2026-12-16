@@ -7,10 +7,12 @@ import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.data.entity.LogImage
 import com.example.tiptracker.data.model.MatchupOutcome
 import com.example.tiptracker.data.model.Elo
+import com.example.tiptracker.data.repository.CreditsRepository
 import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogImageRepository
 import com.example.tiptracker.data.repository.LogRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
@@ -155,6 +158,7 @@ class MatchupViewModel(
     private val logRepository: LogRepository,
     private val imageRepository: LogImageRepository,
     private val eloRepository: EloRepository,
+    private val creditsRepository: CreditsRepository,
     private val elo: Elo,
     private val random: Random = Random
 ) : ViewModel() {
@@ -174,6 +178,8 @@ class MatchupViewModel(
     // Quick match: the logs in this session so far, and how each one's score moved
     private val inSession = mutableSetOf<Int>()
     private val moves = LinkedHashMap<Int, VisitMove>()
+    // Whether the current few matchups have cost their credit yet
+    private var creditSpent = false
     private val quickMatch get() = mode == MatchupMode.QuickMatch
 
     // The pair on screen as (top, bottom) log ids; observed so edits made from a visit's page
@@ -238,6 +244,7 @@ class MatchupViewModel(
     // A round of Quick match: the next few pairs, its results adding to the session's
     private suspend fun startQuickRounds() {
         rounds = eloRepository.quickMatchRounds
+        creditSpent = false
         pair.value = null
         _uiState.value = MatchupUiState()
         nextPair()
@@ -396,7 +403,16 @@ class MatchupViewModel(
         viewModelScope.launch {
             try {
                 val source = if (quickMatch) MatchupSource.AUTO else MatchupSource.CALIBRATION
-                val matchup = eloRepository.recordMatchup(logId, opponent.id, outcome, source)
+                // Closing the dialog meanwhile doesn't stop it between the answer and its credit
+                val matchup = withContext(NonCancellable) {
+                    eloRepository.recordMatchup(logId, opponent.id, outcome, source).also {
+                        // The first answer costs the credit, so leaving before it is free
+                        if (quickMatch && !creditSpent) {
+                            creditSpent = true
+                            creditsRepository.spend()
+                        }
+                    }
+                }
                 fun scoreAndChange(before: Double, change: Double): Pair<Int, Int> {
                     val after = elo.displayScore(before + change)
                     return after to after - elo.displayScore(before)
