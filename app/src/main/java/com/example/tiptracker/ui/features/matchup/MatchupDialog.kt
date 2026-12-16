@@ -100,7 +100,8 @@ fun MatchupDialog(
         }
     }
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        // The same corners as the log list's cards
+        shape = RoundedCornerShape(4.dp),
         color = MaterialTheme.colorScheme.background,
         modifier = Modifier
             .fillMaxWidth()
@@ -297,7 +298,7 @@ private fun VisitOption(
         Card(
             onClick = onSelect,
             enabled = enabled,
-            shape = RoundedCornerShape(8.dp),
+            shape = RoundedCornerShape(4.dp),
             colors = CardDefaults.cardColors(
                 containerColor = background,
                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -406,7 +407,7 @@ private fun DrawOption(selected: Boolean, enabled: Boolean, onSelect: () -> Unit
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(background)
             .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
             .padding(vertical = 6.dp)

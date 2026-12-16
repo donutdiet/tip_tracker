@@ -287,7 +287,7 @@ private fun ButtonMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Compo
             exit = fadeOut(tween(MENU_ANIMATION_MS)) + scaleOut(tween(MENU_ANIMATION_MS), targetScale = 0.85f, transformOrigin = origin)
         ) {
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(4.dp),
                 color = MaterialTheme.colorScheme.floating,
                 shadowElevation = 6.dp
             ) {
@@ -406,7 +406,7 @@ private fun SettlingNotice(logged: Int, settlingLogs: Int, modifier: Modifier = 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(4.dp))
             .clickable(
                 role = Role.Button,
                 onClickLabel = if (expanded) "Hide details" else "Show details"

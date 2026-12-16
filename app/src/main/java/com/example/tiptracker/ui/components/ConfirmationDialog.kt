@@ -64,7 +64,7 @@ fun ConfirmationDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(4.dp),
         icon = {
             Box(
                 contentAlignment = Alignment.Center,
