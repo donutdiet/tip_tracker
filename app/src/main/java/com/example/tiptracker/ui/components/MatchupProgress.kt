@@ -1,5 +1,6 @@
 package com.example.tiptracker.ui.components
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,7 +27,9 @@ fun MatchupProgress(
     total: Int,
     modifier: Modifier = Modifier,
     unit: String = "matchups",
-    fill: Boolean = false
+    fill: Boolean = false,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest
 ) {
     val shown = done.coerceIn(0, total)
     Row(
@@ -40,8 +43,8 @@ fun MatchupProgress(
                 modifier = (if (fill) Modifier.weight(1f).height(SEGMENT_HEIGHT) else Modifier.size(width = SEGMENT_WIDTH, height = SEGMENT_HEIGHT))
                     .clip(RoundedCornerShape(SEGMENT_HEIGHT / 2))
                     .background(
-                        if (index < shown) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.surfaceContainerHighest
+                        if (index < shown) color
+                        else trackColor
                     )
             )
         }

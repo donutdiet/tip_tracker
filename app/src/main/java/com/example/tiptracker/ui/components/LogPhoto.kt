@@ -31,7 +31,7 @@ fun LogPhoto(
     photoPath: String?,
     size: Dp,
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(6.dp),
+    shape: Shape = RoundedCornerShape(4.dp),
     iconSize: Dp = 24.dp
 ) {
     val context = LocalContext.current

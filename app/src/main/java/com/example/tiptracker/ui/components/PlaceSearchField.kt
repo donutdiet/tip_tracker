@@ -95,6 +95,9 @@ fun PlaceSearchField(
     onFocused: () -> Unit = {},
     // Called when the user taps "Show address" on a place whose details weren't loaded
     onShowAddress: () -> Unit = {},
+    // The free trial is used up: Google search and "Show address" open the paywall instead
+    googleLocked: Boolean = false,
+    onUpgrade: () -> Unit = {},
     imeAction: ImeAction = ImeAction.Next
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -105,9 +108,11 @@ fun PlaceSearchField(
         // Text the user typed already matches; anything else came from outside
         if (query != fieldValue.text) fieldValue = TextFieldValue(query, TextRange(query.length))
     }
+    // After the trial, a row where Google results would be offers Premium instead
+    val showUpgradeRow = googleLocked && !isOffline && fieldValue.text.isNotBlank()
     // No suggestions while a place is linked; Unlink first to pick another
     val showSuggestions = expanded && selectedPlace == null &&
-        (predictions.isNotEmpty() || history.isNotEmpty())
+        (predictions.isNotEmpty() || history.isNotEmpty() || showUpgradeRow)
     val promptForLocation = rememberLocationPermissionPrompt()
 
     // Search status only matters while the user can still pick a place
@@ -191,6 +196,24 @@ fun PlaceSearchField(
                         }
                     )
                 }
+                if (showUpgradeRow) {
+                    if (history.isNotEmpty()) HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { UpgradeSuggestion() },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.lock),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(ICON_SIZE)
+                            )
+                        },
+                        onClick = {
+                            expanded = false
+                            onUpgrade()
+                        }
+                    )
+                }
                 if (predictions.isNotEmpty()) {
                     if (history.isNotEmpty()) HorizontalDivider()
                     // Required by the Places policies, as predictions aren't shown on a Google
@@ -241,7 +264,9 @@ fun PlaceSearchField(
         selectedPlace?.let { place ->
             SelectedPlaceInfo(
                 place = place,
-                onShowAddress = onShowAddress,
+                // Only a lookup is locked; an address already loaded stays shown
+                onShowAddress = if (googleLocked) onUpgrade else onShowAddress,
+                addressLocked = googleLocked,
                 onClear = {
                     // Open the list for the fresh results of the current text
                     expanded = true
@@ -267,6 +292,27 @@ private fun SuggestionsHeader(content: @Composable () -> Unit) {
         )
     ) {
         content()
+    }
+}
+
+/** Where Google results would be after the trial: Google search is a Premium feature. */
+@Composable
+private fun UpgradeSuggestion() {
+    Column(modifier = Modifier.padding(vertical = SUGGESTION_VERTICAL_PADDING)) {
+        Text(
+            text = "Search Google Maps",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = "Premium · find any restaurant as you type",
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -306,7 +352,12 @@ private fun visitsText(history: RestaurantHistory): String {
  * is shown whenever Google details are.
  */
 @Composable
-private fun SelectedPlaceInfo(place: SelectedPlace, onShowAddress: () -> Unit, onClear: () -> Unit) {
+private fun SelectedPlaceInfo(
+    place: SelectedPlace,
+    onShowAddress: () -> Unit,
+    onClear: () -> Unit,
+    addressLocked: Boolean = false
+) {
     val background = MaterialTheme.colorScheme.surfaceContainerLow
     // Collapsed it's a single line, so center everything and let the Unlink button set the
     // height; expanded, top-align so Unlink stays beside the first line
@@ -337,7 +388,9 @@ private fun SelectedPlaceInfo(place: SelectedPlace, onShowAddress: () -> Unit, o
             )
         ) {
             Icon(
-                painter = painterResource(R.drawable.location),
+                painter = painterResource(
+                    if (addressLocked && !place.hasDetails) R.drawable.lock else R.drawable.location
+                ),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
@@ -388,6 +441,7 @@ private fun SelectedPlaceInfo(place: SelectedPlace, onShowAddress: () -> Unit, o
                     Text(
                         text = when {
                             place.isLoading -> "Loading address…"
+                            addressLocked -> "Show address · Premium"
                             place.lookupFailed -> "Couldn't load the address. Tap to try again."
                             else -> "Show address"
                         },

@@ -24,7 +24,9 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun SettingsRoot(
     viewModel: SettingsViewModel = koinViewModel(),
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onOpenPaywall: () -> Unit,
+    onOpenCustomerCenter: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val locationPermission = rememberLocationPermissionController(
@@ -56,6 +58,7 @@ fun SettingsRoot(
             onAction = viewModel::onAction,
             locationStatus = locationPermission.status,
             onLocationClick = locationPermission::onClick,
+            onPremiumClick = { if (uiState.isPremium == true) onOpenCustomerCenter() else onOpenPaywall() },
             modifier = Modifier
                 .padding(innerPadding)
                 .fillMaxSize()

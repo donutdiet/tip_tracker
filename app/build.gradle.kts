@@ -20,6 +20,21 @@ val placesApiKeyRelease = localProperties.getProperty("PLACES_API_KEY_RELEASE") 
 
 val mapsApiKey = localProperties.getProperty("MAPS_API_KEY") ?: ""
 
+val revenueCatApiKeyDebug = localProperties.getProperty("REVENUECAT_API_KEY_DEBUG") ?: ""
+val revenueCatApiKeyRelease = localProperties.getProperty("REVENUECAT_API_KEY_RELEASE") ?: ""
+
+val checkRevenueCatApiKey = tasks.register("checkRevenueCatApiKey") {
+    description = "Fails release builds unless REVENUECAT_API_KEY_RELEASE is a Google Play key (goog_)."
+    val key = revenueCatApiKeyRelease
+    doLast {
+        if (!key.startsWith("goog_")) {
+            throw GradleException(
+                "REVENUECAT_API_KEY_RELEASE in local.properties must be RevenueCat's Google Play key (goog_...); release builds require it."
+            )
+        }
+    }
+}
+
 val checkPlacesApiKey = tasks.register("checkPlacesApiKey") {
     description = "Fails release builds when PLACES_API_KEY_RELEASE is missing from local.properties."
     val key = placesApiKeyRelease
@@ -29,7 +44,7 @@ val checkPlacesApiKey = tasks.register("checkPlacesApiKey") {
         }
     }
 }
-tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkPlacesApiKey) }
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(checkPlacesApiKey, checkRevenueCatApiKey) }
 
 room {
     schemaDirectory("$projectDir/schemas")
@@ -51,8 +66,8 @@ android {
         applicationId = "com.jerrywang.tiptracker"
         minSdk = 28
         targetSdk = 36
-        versionCode = 24
-        versionName = "1.4.0"
+        versionCode = 25
+        versionName = "1.4.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["mapsApiKey"] = mapsApiKey
@@ -68,9 +83,11 @@ android {
             // Lets debug builds install alongside the Play Store app instead of conflicting with it
             applicationIdSuffix = ".debug"
             buildConfigField("String", "PLACES_API_KEY", "\"$placesApiKeyDebug\"")
+            buildConfigField("String", "REVENUECAT_API_KEY", "\"$revenueCatApiKeyDebug\"")
         }
         release {
             buildConfigField("String", "PLACES_API_KEY", "\"$placesApiKeyRelease\"")
+            buildConfigField("String", "REVENUECAT_API_KEY", "\"$revenueCatApiKeyRelease\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -148,4 +165,8 @@ dependencies {
     implementation(libs.maps.compose)
     implementation(libs.maps.compose.utils)
     implementation(libs.play.services.location)
+
+    // Billing
+    implementation(libs.revenuecat.purchases)
+    implementation(libs.revenuecat.purchases.ui)
 }

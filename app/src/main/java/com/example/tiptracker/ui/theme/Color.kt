@@ -1,5 +1,6 @@
 package com.example.tiptracker.ui.theme
 
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 
 val primaryLight = Color(0xFF3A693A)
@@ -222,6 +223,13 @@ val surfaceContainerHighestDarkHighContrast = Color(0xFF45474C)
 val MedalGold = Color(0xFFD4A72C)
 val MedalSilver = Color(0xFF9EA7B0)
 val MedalBronze = Color(0xFFB8733D)
+// A medal-marked card: outlined in the medal's color over a faint wash of it (the Rankings top
+// three, and the Premium card in Settings)
+val MedalBorderWidth = 2.dp
+// The medal gold darkened just enough for white text on it to reach 4.5:1, the accessibility
+// minimum: Premium's Upgrade buttons
+val MedalGoldDeep = Color(0xFF91721E)
+const val MedalTint = 0.08f
 
 // A newly ranked visit in the Rankings list, like Spotify's charts' new-entry dot; a soft blue so it stays quiet
 val AccentBlue = Color(0xFF7FA7D9)

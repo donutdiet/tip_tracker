@@ -1,5 +1,10 @@
 package com.example.tiptracker.ui.tabs.rankings
 
+import com.example.tiptracker.ui.components.FLOATING_BUTTON_BORDER
+import com.example.tiptracker.ui.components.FLOATING_BUTTON_PADDING
+import com.example.tiptracker.ui.components.FLOATING_BUTTON_ICON_SIZE
+import com.example.tiptracker.ui.components.FLOATING_BUTTON_HEIGHT
+import com.example.tiptracker.ui.components.FLOATING_BUTTON_ELEVATION
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.TransformOrigin
@@ -89,6 +94,8 @@ import com.example.tiptracker.ui.components.SectionHeader
 import com.example.tiptracker.ui.components.rememberWidestTextWidth
 import com.example.tiptracker.ui.theme.MedalBronze
 import com.example.tiptracker.ui.theme.MedalGold
+import com.example.tiptracker.ui.theme.MedalTint
+import com.example.tiptracker.ui.theme.MedalBorderWidth
 import com.example.tiptracker.ui.theme.MedalSilver
 import com.example.tiptracker.ui.theme.AccentBlue
 import com.example.tiptracker.ui.theme.card
@@ -180,22 +187,26 @@ private fun QuickMatchButton(
     modifier: Modifier = Modifier
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
-    val height = SplitButtonDefaults.SmallContainerHeight
-    val elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp, pressedElevation = 6.dp)
+    // Sized like the app's other floating buttons (the Logs tab's Map pill)
+    val height = FLOATING_BUTTON_HEIGHT
+    val elevation = ButtonDefaults.buttonElevation(
+        defaultElevation = FLOATING_BUTTON_ELEVATION,
+        pressedElevation = FLOATING_BUTTON_ELEVATION
+    )
     SplitButtonLayout(
         modifier = modifier,
         leadingButton = {
             SplitButtonDefaults.LeadingButton(
                 onClick = onQuickMatch,
                 shapes = SplitButtonDefaults.leadingButtonShapesFor(height),
-                contentPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(height),
+                contentPadding = PaddingValues(start = FLOATING_BUTTON_PADDING, end = 16.dp),
                 elevation = elevation,
                 modifier = Modifier.heightIn(min = height)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.swords),
                     contentDescription = null,
-                    modifier = Modifier.size(SplitButtonDefaults.leadingButtonIconSizeFor(height))
+                    modifier = Modifier.size(FLOATING_BUTTON_ICON_SIZE)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Quick match", style = MaterialTheme.typography.labelLarge, maxLines = 1)
@@ -213,7 +224,7 @@ private fun QuickMatchButton(
                         containerColor = MaterialTheme.colorScheme.floating,
                         contentColor = MaterialTheme.colorScheme.primary
                     ),
-                    border = BorderStroke(SIDE_BORDER_WIDTH, MaterialTheme.colorScheme.primary),
+                    border = BorderStroke(FLOATING_BUTTON_BORDER, MaterialTheme.colorScheme.primary),
                     contentPadding = SplitButtonDefaults.trailingButtonContentPaddingFor(height),
                     elevation = elevation,
                     modifier = Modifier
@@ -287,7 +298,7 @@ private fun ButtonMenu(expanded: Boolean, onDismiss: () -> Unit, content: @Compo
             exit = fadeOut(tween(MENU_ANIMATION_MS)) + scaleOut(tween(MENU_ANIMATION_MS), targetScale = 0.85f, transformOrigin = origin)
         ) {
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(4.dp),
                 color = MaterialTheme.colorScheme.floating,
                 shadowElevation = 6.dp
             ) {
@@ -406,7 +417,7 @@ private fun SettlingNotice(logged: Int, settlingLogs: Int, modifier: Modifier = 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(4.dp))
             .clickable(
                 role = Role.Button,
                 onClickLabel = if (expanded) "Hide details" else "Show details"
@@ -513,7 +524,7 @@ private fun PodiumSketch() {
                     .fillMaxWidth()
                     .alpha(1f - (rank - 1) * 0.2f)
                     .clip(RoundedCornerShape(4.dp))
-                    .background(medal.copy(alpha = MEDAL_TINT).compositeOver(MaterialTheme.colorScheme.card))
+                    .background(medal.copy(alpha = MedalTint).compositeOver(MaterialTheme.colorScheme.card))
                     .border(BorderStroke(1.5.dp, medal), RoundedCornerShape(4.dp))
                     .padding(horizontal = 10.dp, vertical = 9.dp)
             ) {
@@ -626,8 +637,8 @@ private fun RankedRow(visit: RankedVisit, rankWidth: Dp, onClick: () -> Unit, mo
         onClick = onClick,
         modifier = modifier,
         // The top three outlined in their medal's color over a faint wash of it, their rank in it too
-        border = medal?.let { BorderStroke(MEDAL_BORDER_WIDTH, it) },
-        containerColor = medal?.copy(alpha = MEDAL_TINT)?.compositeOver(MaterialTheme.colorScheme.card)
+        border = medal?.let { BorderStroke(MedalBorderWidth, it) },
+        containerColor = medal?.copy(alpha = MedalTint)?.compositeOver(MaterialTheme.colorScheme.card)
             ?: MaterialTheme.colorScheme.card,
         leftWidth = rankWidth,
         topLeft = {
@@ -772,7 +783,6 @@ private const val ARROW_DOWN = "▼"
 private const val THIN_SPACE = " "
 // The arrows a little smaller than the number beside them
 private const val ARROW_SCALE = 0.8f
-private val MEDAL_BORDER_WIDTH = 2.dp
 // Below each two-line row and header, and below each one-line row
 private val ROW_GAP = 8.dp
 // The progress toward comparing, under the too-few-logs empty state
@@ -781,9 +791,7 @@ private val COMPACT_ROW_GAP = 1.dp
 // Two-line rows down to this rank, once the list is longer; one-line rows after
 private const val FULL_ROWS = 25
 // How much of the medal's color tints the top three rows
-private const val MEDAL_TINT = 0.08f
 private val NEW_DOT_SIZE = 8.dp
 // Between the menu and the button it opens from
 private val MENU_GAP = 8.dp
 private const val MENU_ANIMATION_MS = 120
-private val SIDE_BORDER_WIDTH = 1.5.dp

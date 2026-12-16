@@ -12,6 +12,8 @@ import com.example.tiptracker.ui.features.editlog.EditLogRoot
 import com.example.tiptracker.ui.features.logdetail.LogDetailRoot
 import com.example.tiptracker.ui.features.logimagemanager.LogImageManagerRoot
 import com.example.tiptracker.ui.features.map.MapRoot
+import com.example.tiptracker.ui.features.premium.CustomerCenterRoot
+import com.example.tiptracker.ui.features.premium.PaywallRoot
 import com.example.tiptracker.ui.features.settings.SettingsRoot
 import com.example.tiptracker.ui.features.unranked.UnrankedRoot
 import com.example.tiptracker.ui.tabs.home.HomeRoot
@@ -74,12 +76,24 @@ fun EntryProviderScope<NavKey>.rootEntries(
     openMatchupHistory: (Int) -> Unit,
     openRankUnranked: () -> Unit,
     isMatchupOpen: () -> Boolean,
+    openPaywall: () -> Unit,
+    openCustomerCenter: () -> Unit,
     snackbarHostState: SnackbarHostState
 ) {
     entry<RootKey.Settings> {
         SettingsRoot(
-            onBack = navigateBack
+            onBack = navigateBack,
+            onOpenPaywall = openPaywall,
+            onOpenCustomerCenter = openCustomerCenter
         )
+    }
+
+    entry<RootKey.Paywall> {
+        PaywallRoot(onClose = navigateBack)
+    }
+
+    entry<RootKey.CustomerCenter> {
+        CustomerCenterRoot(onClose = navigateBack)
     }
 
     entry<RootKey.LogDetail> { key ->

@@ -1,6 +1,7 @@
 package com.example.tiptracker.ui.tabs.home.pages
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,90 +41,103 @@ import com.example.tiptracker.ui.theme.TipTrackerTheme
 fun ReviewPage(
     uiState: HomeUiState,
     onAction: (HomeAction) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    googleLocked: Boolean = false,
+    onUpgrade: () -> Unit = {},
+    // Above the restaurant field: the free trial's status (GoogleAccessNotice)
+    header: @Composable () -> Unit = {}
 ) {
     val focusManager = LocalFocusManager.current
 
 
+    // The header sits at the top and the form is centered in the space left, with or without one.
+    // Both scroll together when they don't fit, such as with the keyboard open.
     Column(
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(16.dp, 4.dp)
     ) {
-        PlaceSearchField(
-            query = uiState.restaurantName,
-            predictions = uiState.predictions,
-            history = uiState.history,
-            visitedPlaces = uiState.visitedPlaces,
-            selectedPlace = uiState.selectedPlace,
-            isOffline = uiState.isOffline,
-            searchFailed = uiState.searchFailed,
-            onQueryChange = { onAction(HomeAction.onRestaurantQueryChange(it)) },
-            onPlaceSelected = { onAction(HomeAction.onPlaceSelected(it)) },
-            onHistorySelected = { onAction(HomeAction.onHistorySelected(it)) },
-            onClearPlace = { onAction(HomeAction.onClearPlace) },
-            onFocused = { onAction(HomeAction.onRestaurantFieldFocus) },
-            onShowAddress = { onAction(HomeAction.onShowPlaceAddress) },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(8.dp))
+        Box { header() }
+        Column {
+            PlaceSearchField(
+                query = uiState.restaurantName,
+                predictions = uiState.predictions,
+                history = uiState.history,
+                visitedPlaces = uiState.visitedPlaces,
+                selectedPlace = uiState.selectedPlace,
+                isOffline = uiState.isOffline,
+                searchFailed = uiState.searchFailed,
+                onQueryChange = { onAction(HomeAction.onRestaurantQueryChange(it)) },
+                onPlaceSelected = { onAction(HomeAction.onPlaceSelected(it)) },
+                onHistorySelected = { onAction(HomeAction.onHistorySelected(it)) },
+                onClearPlace = { onAction(HomeAction.onClearPlace) },
+                onFocused = { onAction(HomeAction.onRestaurantFieldFocus) },
+                onShowAddress = { onAction(HomeAction.onShowPlaceAddress) },
+                googleLocked = googleLocked,
+                onUpgrade = onUpgrade,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
 
-        OutlinedTextField(
-            value = uiState.review,
-            onValueChange = { onAction(HomeAction.onReviewChange(it)) },
-            label = {
-                Text("Write a review", style = MaterialTheme.typography.titleSmall)
-            },
-            keyboardOptions = KeyboardOptions.Default.copy(
-                keyboardType = KeyboardType.Text,
-                capitalization = KeyboardCapitalization.Sentences,
-                imeAction = ImeAction.Done
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = { focusManager.clearFocus() }
-            ),
-            textStyle = MaterialTheme.typography.bodyMedium,
-            minLines = 8,
-            maxLines = 16,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = uiState.review,
+                onValueChange = { onAction(HomeAction.onReviewChange(it)) },
+                label = {
+                    Text("Write a review", style = MaterialTheme.typography.titleSmall)
+                },
+                keyboardOptions = KeyboardOptions.Default.copy(
+                    keyboardType = KeyboardType.Text,
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = { focusManager.clearFocus() }
+                ),
+                textStyle = MaterialTheme.typography.bodyMedium,
+                minLines = 8,
+                maxLines = 16,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
 
-        DateRatingCard(
-            date = uiState.date,
-            onDateChange = { onAction(HomeAction.onDateChange(it)) },
-            rating = uiState.rating,
-            onRatingChange = { onAction(HomeAction.onRatingChange(it)) },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(28.dp))
+            DateRatingCard(
+                date = uiState.date,
+                onDateChange = { onAction(HomeAction.onDateChange(it)) },
+                rating = uiState.rating,
+                onRatingChange = { onAction(HomeAction.onRatingChange(it)) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(28.dp))
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            OutlinedButton(
-                onClick = { onBack() },
-                shape = RoundedCornerShape(4.dp),
-                modifier = Modifier.weight(2f)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Back", style = MaterialTheme.typography.labelLarge)
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Button(
-                onClick = { onAction(HomeAction.saveLog) },
-                shape = RoundedCornerShape(4.dp),
-                enabled = !uiState.isSaving,
-                modifier = Modifier.weight(3f)
-            ) {
-                Text(
-                    text = if (uiState.isSaving) "Saving..." else "Save",
-                    style = MaterialTheme.typography.labelLarge
-                )
+                OutlinedButton(
+                    onClick = { onBack() },
+                    shape = RoundedCornerShape(4.dp),
+                    modifier = Modifier.weight(2f)
+                ) {
+                    Text("Back", style = MaterialTheme.typography.labelLarge)
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = { onAction(HomeAction.saveLog) },
+                    shape = RoundedCornerShape(4.dp),
+                    enabled = !uiState.isSaving,
+                    modifier = Modifier.weight(3f)
+                ) {
+                    Text(
+                        text = if (uiState.isSaving) "Saving..." else "Save",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
             }
         }
+        // The third item, so SpaceBetween centers the form
+        Spacer(modifier = Modifier)
     }
 }
 

@@ -209,7 +209,7 @@ private fun ReorderableCollectionItemScope.LogImageGridItem(
                 scaleX = scale
                 scaleY = scale
             }
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .then(
                 if (isBusy) {
@@ -261,13 +261,13 @@ private fun AddPhotosBox(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(4.dp))
             .border(
                 border = BorderStroke(
                     width = 1.5.dp,
                     color = MaterialTheme.colorScheme.outline
                 ),
-                shape = RoundedCornerShape(8.dp)
+                shape = RoundedCornerShape(4.dp)
             )
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .clickable(enabled = enabled, onClick = onClick)

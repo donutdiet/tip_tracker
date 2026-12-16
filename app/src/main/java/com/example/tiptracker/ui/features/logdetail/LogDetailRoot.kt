@@ -1,6 +1,9 @@
 package com.example.tiptracker.ui.features.logdetail
 
 import androidx.compose.material3.FabPosition
+import com.example.tiptracker.ui.features.premium.collectGoogleAccess
+import com.example.tiptracker.ui.features.premium.LocalOpenPaywall
+import com.example.tiptracker.data.repository.GoogleAccess
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.animation.AnimatedVisibility
@@ -59,6 +62,8 @@ fun LogDetailRoot(
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val addressLocked = collectGoogleAccess() == GoogleAccess.Locked
+    val openPaywall = LocalOpenPaywall.current
     val imageFiles = remember(uiState.images, context) {
         uiState.images.map { image ->
             ImageStorageHelper.resolveStoredImageFile(context.filesDir, image.filePath)
@@ -197,7 +202,10 @@ fun LogDetailRoot(
             uiState = uiState,
             imageFiles = imageFiles,
             modifier = Modifier.padding(innerPadding),
-            onShowPlaceAddress = { viewModel.onAction(LogDetailAction.ShowPlaceAddress) },
+            onShowPlaceAddress = if (addressLocked) openPaywall else {
+                { viewModel.onAction(LogDetailAction.ShowPlaceAddress) }
+            },
+            addressLocked = addressLocked,
             onRank = { onRank(logId) },
             canStartMatchup = canStartMatchup
         )

@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.example.tiptracker.R
 import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.ui.theme.titleMediumMono
-import com.example.tiptracker.utils.formatCurrency
+import com.example.tiptracker.utils.formatMoney
 import com.example.tiptracker.utils.formatDateForDisplay
 import com.example.tiptracker.utils.formatTipPercent
 
@@ -44,7 +44,7 @@ fun LogCard(log: Log, onClick: () -> Unit, modifier: Modifier = Modifier) {
                         .padding(end = 8.dp)
                 )
                 Text(
-                    text = "$${formatCurrency(log.total)}",
+                    text = formatMoney(log.total),
                     style = MaterialTheme.typography.titleMediumMono
                 )
             }

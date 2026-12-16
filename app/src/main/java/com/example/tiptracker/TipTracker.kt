@@ -9,6 +9,11 @@ import com.example.tiptracker.data.helper.ImageStorageHelper
 import com.example.tiptracker.data.helper.LocationProvider
 import com.example.tiptracker.data.model.Elo
 import com.example.tiptracker.data.repository.ConnectivityRepository
+import com.example.tiptracker.data.repository.GoogleAccessRepository
+import com.example.tiptracker.data.repository.NoBillingPremiumRepository
+import com.example.tiptracker.data.repository.PremiumRepository
+import com.example.tiptracker.data.repository.RevenueCatPremiumRepository
+import com.example.tiptracker.data.repository.TrialRepository
 import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogImageRepository
 import com.example.tiptracker.data.repository.LogRepository
@@ -28,6 +33,9 @@ import com.example.tiptracker.ui.tabs.home.HomeViewModel
 import com.example.tiptracker.ui.tabs.logs.LogsViewModel
 import com.example.tiptracker.ui.tabs.profile.ProfileViewModel
 import com.google.android.libraries.places.api.Places
+import com.revenuecat.purchases.LogLevel
+import com.revenuecat.purchases.Purchases
+import com.revenuecat.purchases.PurchasesConfiguration
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
@@ -57,7 +65,19 @@ val appModule = module {
     single { LogRepository(get(), get(), get()) }
     single { EloRepository(get(), get(), get()) }
     single { SettingsRepository(get()) }
-    single { PlacesRepository(androidContext()) }
+    single { PlacesRepository(androidContext(), get()) }
+
+    // Premium and the free trial
+    single<PremiumRepository> {
+        // Purchases is configured in TipTracker.onCreate exactly when there's a key
+        if (BuildConfig.REVENUECAT_API_KEY.isNotEmpty()) {
+            RevenueCatPremiumRepository(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        } else {
+            NoBillingPremiumRepository()
+        }
+    }
+    single { TrialRepository(get(), get()) }
+    single { GoogleAccessRepository(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
     single { LogImageRepository(get(), get()) }
     single {
         ConnectivityRepository(
@@ -66,15 +86,15 @@ val appModule = module {
     }
 
     // ViewModels
-    viewModel { HomeViewModel(get(), get(), get(), get(), get()) }
-    viewModel { SettingsViewModel(get()) }
+    viewModel { HomeViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { SettingsViewModel(get(), get()) }
     viewModel { LogsViewModel(get()) }
     viewModel { (logId: Int) -> LogDetailViewModel(logId, get(), get(), get(), get()) }
     viewModel { (mode: MatchupMode) -> MatchupViewModel(mode, get(), get(), get(), get()) }
     viewModel { RankingsViewModel(get()) }
     viewModel { UnrankedViewModel(get()) }
     viewModel { (logId: Int) -> MatchupHistoryViewModel(logId, get(), get()) }
-    viewModel { (logId: Int) -> EditLogViewModel(logId, get(), get(), get(), get()) }
+    viewModel { (logId: Int) -> EditLogViewModel(logId, get(), get(), get(), get(), get()) }
     viewModel { ProfileViewModel(get(), get()) }
     viewModel { (logId: Int) -> LogImageManagerViewModel(logId, get()) }
     viewModel { MapViewModel(get(), get(), get()) }
@@ -91,6 +111,13 @@ class TipTracker : Application() {
             Places.initializeWithNewPlacesApiEnabled(this, BuildConfig.PLACES_API_KEY)
         }
 
+        // Before Koin, whose PremiumRepository reads from it. Anonymous app user ID for now; an
+        // accounts feature would call Purchases.logIn (see docs/monetization-plan.md).
+        if (BuildConfig.REVENUECAT_API_KEY.isNotEmpty()) {
+            if (BuildConfig.DEBUG) Purchases.logLevel = LogLevel.DEBUG
+            Purchases.configure(PurchasesConfiguration.Builder(this, BuildConfig.REVENUECAT_API_KEY).build())
+        }
+
         startKoin {
             androidContext(this@TipTracker)
             modules(appModule)
@@ -103,6 +130,16 @@ class TipTracker : Application() {
                 GlobalContext.get().get<LogRepository>().clearExpiredCoordinates()
             } catch (e: Exception) {
                 android.util.Log.e("TipTracker", "Couldn't clear expired coordinates", e)
+            }
+        }
+
+        // Starts the trial count from existing linked logs, once. Google features stay locked
+        // until this has run (see GoogleAccessRepository).
+        appScope.launch {
+            try {
+                GlobalContext.get().get<TrialRepository>().seedIfNeeded()
+            } catch (e: Exception) {
+                android.util.Log.e("TipTracker", "Couldn't seed the trial count", e)
             }
         }
 

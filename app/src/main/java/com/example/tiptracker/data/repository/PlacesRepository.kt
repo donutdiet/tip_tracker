@@ -65,14 +65,27 @@ sealed interface PlaceSearchResult {
     data object Failure : PlaceSearchResult
 }
 
-class PlacesRepository(private val context: Context) {
+/**
+ * Google Places calls, all billed. Every call is refused unless [googleAccess] allows Google
+ * features (premium, or trial picks left), so nothing billed can slip through a screen that
+ * forgot to check.
+ */
+class PlacesRepository(
+    private val context: Context,
+    private val googleAccess: GoogleAccessRepository
+) {
 
     // Null when the SDK wasn't initialized (e.g. no API key in local.properties)
     private val client: PlacesClient? by lazy {
         if (Places.isInitialized()) Places.createClient(context) else null
     }
 
-    val isAvailable: Boolean get() = client != null
+    /** Google can be called: there's a Places key, and premium or trial picks left. */
+    val isAvailable: Boolean get() = client != null && googleAccess.canUseGoogle
+
+    // The client, if Google may be called right now
+    private val allowedClient: PlacesClient?
+        get() = if (googleAccess.canUseGoogle) client else null
 
     /**
      * One token per autocomplete session: pass it to every [search] while the user is typing
@@ -91,7 +104,7 @@ class PlacesRepository(private val context: Context) {
         origin: Coordinates?,
         token: AutocompleteSessionToken
     ): PlaceSearchResult {
-        val client = client ?: return PlaceSearchResult.Failure
+        val client = allowedClient ?: return PlaceSearchResult.Failure
         val cancellation = CancellationTokenSource()
         return try {
             val request = FindAutocompletePredictionsRequest.builder()
@@ -134,7 +147,7 @@ class PlacesRepository(private val context: Context) {
      * unended session bills all of them.
      */
     suspend fun fetchCoordinates(placeId: String, token: AutocompleteSessionToken? = null): Coordinates? {
-        val client = client ?: return null
+        val client = allowedClient ?: return null
         val cancellation = CancellationTokenSource()
         return try {
             val request = FetchPlaceRequest.builder(placeId, listOf(Place.Field.LOCATION))
@@ -159,7 +172,7 @@ class PlacesRepository(private val context: Context) {
      * No session token: this is a standalone lookup, not the end of an autocomplete search.
      */
     suspend fun fetchPlaceDetails(placeId: String): PlaceDetails? {
-        val client = client ?: return null
+        val client = allowedClient ?: return null
         val cancellation = CancellationTokenSource()
         return try {
             val request = FetchPlaceRequest.builder(placeId, listOf(Place.Field.FORMATTED_ADDRESS))

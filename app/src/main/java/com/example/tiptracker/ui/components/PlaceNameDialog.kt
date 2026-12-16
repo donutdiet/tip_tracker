@@ -74,7 +74,7 @@ fun PlaceNameDialog(
     AlertDialog(
         onDismissRequest = onCancel,
         containerColor = colors.surfaceContainerLow,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(4.dp),
         title = {
             Text(
                 text = "Choose one name",
@@ -165,12 +165,12 @@ private fun NameChoiceCard(
         label = "nameChoiceBorder"
     )
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(4.dp),
         color = container,
         border = BorderStroke(1.dp, border),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(4.dp))
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
     ) {
         Row(

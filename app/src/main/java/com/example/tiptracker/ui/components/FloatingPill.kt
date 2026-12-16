@@ -1,5 +1,7 @@
 package com.example.tiptracker.ui.components
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.heightIn
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,9 +22,9 @@ import androidx.compose.ui.unit.dp
 import com.example.tiptracker.ui.theme.floating
 
 /**
- * A pill floating over a list at the bottom of a tab, styled like Google Maps' buttons: an
- * optional icon and a short label. In the floating surface color by default; pass the primary
- * colors for a tab's main action.
+ * A pill floating over a list at the bottom of a tab: an optional icon and a short label. Styled
+ * like the white half of the Rankings tab's Quick match button (white, outlined and labeled in
+ * the primary green), so the app's floating buttons read as one family.
  */
 @Composable
 fun FloatingPill(
@@ -31,25 +33,28 @@ fun FloatingPill(
     modifier: Modifier = Modifier,
     @DrawableRes icon: Int? = null,
     containerColor: Color = MaterialTheme.colorScheme.floating,
-    contentColor: Color = MaterialTheme.colorScheme.onSurface
+    contentColor: Color = MaterialTheme.colorScheme.primary
 ) {
     Surface(
         onClick = onClick,
         shape = CircleShape,
         color = containerColor,
         contentColor = contentColor,
-        shadowElevation = 6.dp,
+        border = BorderStroke(FLOATING_BUTTON_BORDER, MaterialTheme.colorScheme.primary),
+        shadowElevation = FLOATING_BUTTON_ELEVATION,
         modifier = modifier
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
+            modifier = Modifier
+                .heightIn(min = FLOATING_BUTTON_HEIGHT)
+                .padding(horizontal = FLOATING_BUTTON_PADDING)
         ) {
             if (icon != null) {
                 Icon(
                     painter = painterResource(icon),
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(FLOATING_BUTTON_ICON_SIZE)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
             }
@@ -57,6 +62,15 @@ fun FloatingPill(
         }
     }
 }
+
+// Shared by every button floating over content (the Map pill, Quick match, the map screen's back
+// button and status), so they look like one family
+val FLOATING_BUTTON_HEIGHT = 44.dp
+val FLOATING_BUTTON_ICON_SIZE = 18.dp
+val FLOATING_BUTTON_PADDING = 20.dp
+val FLOATING_BUTTON_ELEVATION = 6.dp
+// The outline of the white floating buttons (the Map pill, Quick match's menu half)
+val FLOATING_BUTTON_BORDER = 1.5.dp
 
 // Room under a list so its last item can scroll clear of a floating pill: the pill's height
 // and margin, with a little extra

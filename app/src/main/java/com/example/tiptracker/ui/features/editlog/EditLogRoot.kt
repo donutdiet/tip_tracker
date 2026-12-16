@@ -1,6 +1,9 @@
 package com.example.tiptracker.ui.features.editlog
 
 import androidx.activity.compose.BackHandler
+import com.example.tiptracker.ui.features.premium.collectGoogleAccess
+import com.example.tiptracker.ui.features.premium.LocalOpenPaywall
+import com.example.tiptracker.data.repository.GoogleAccess
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -111,7 +114,9 @@ fun EditLogRoot(
             modifier = Modifier
                 .padding(innerPadding)
                 .consumeWindowInsets(innerPadding)
-                .imePadding()
+                .imePadding(),
+            googleLocked = collectGoogleAccess() == GoogleAccess.Locked,
+            onUpgrade = LocalOpenPaywall.current
         )
     }
 }

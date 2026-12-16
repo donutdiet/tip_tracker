@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -16,4 +17,10 @@ object SettingsKeys {
     val LOCATION_PERMISSION_ASKED = booleanPreferencesKey("location_permission_asked")
     // The last ELO_REPLAY_VERSION (TipTracker.kt) every log's Elo was replayed for
     val ELO_REPLAY_VERSION = intPreferencesKey("elo_replay_version")
+    // Logs saved with a place picked from Google search (the free trial); never goes down
+    val GOOGLE_PICKS_USED = intPreferencesKey("google_picks_used")
+    // Whether GOOGLE_PICKS_USED was seeded from existing linked logs (once, see TrialRepository)
+    val GOOGLE_PICKS_SEEDED = booleanPreferencesKey("google_picks_seeded")
+    // When the post-trial "Search Google Maps with Premium" banner was last dismissed (epoch ms)
+    val UPGRADE_BANNER_DISMISSED_AT = longPreferencesKey("upgrade_banner_dismissed_at")
 }
