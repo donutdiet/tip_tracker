@@ -500,8 +500,10 @@ private fun PlacesMap(
         googleMapOptionsFactory = { GoogleMapOptions().backgroundColor(placeholder.toArgb()) },
         // The SDK's base map otherwise follows the system's dark mode, not the app's setting
         mapColorScheme = if (darkMap) ComposeMapColorScheme.DARK else ComposeMapColorScheme.LIGHT,
-        // The user's places are the point, so the map stays quiet: no other businesses' icons
-        // (which also duplicated logged restaurants), and muted colors so the badges stand out
+        // The user's places are the point, so the map stays quiet: no markers or names of
+        // Google's for places, stations or buildings (only areas, roads and parks), and muted colors so the badges stand out. The light style
+        // leaves the land as it is: between zooms 16 and 17, Google tints any land a style
+        // changes, which turned the light map gray-green.
         properties = MapProperties(mapStyleOptions = mapStyle),
         uiSettings = MapUiSettings(mapToolbarEnabled = false, zoomControlsEnabled = false),
         onMapLoaded = { mapLoaded = true },
@@ -1012,7 +1014,7 @@ private const val MAP_COVER_FADE_MS = 200
 private const val MAP_COVER_FALLBACK_MS = 1_500L
 private const val MARKERS_SETTLE_MS = 300L
 private val LIGHT_MAP_PLACEHOLDER = Color(0xFFEEF0F1)
-private val DARK_MAP_PLACEHOLDER = Color(0xFF212121)
+private val DARK_MAP_PLACEHOLDER = Color(0xFF1F2123)
 private val BACK_BUTTON_SIZE = FLOATING_BUTTON_HEIGHT
 private val DRAG_HANDLE_HEIGHT = 24.dp
 // Where the sheet's text starts from either edge

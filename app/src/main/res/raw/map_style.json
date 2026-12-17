@@ -1,9 +1,46 @@
 [
   {
-    "featureType": "poi.business",
+    "featureType": "poi",
+    "elementType": "labels",
     "stylers": [{ "visibility": "off" }]
   },
   {
+    "featureType": "transit",
+    "elementType": "labels",
+    "stylers": [{ "visibility": "off" }]
+  },
+  {
+    "featureType": "landscape.man_made",
+    "elementType": "labels",
+    "stylers": [{ "visibility": "off" }]
+  },
+  {
+    "featureType": "poi.park",
+    "elementType": "labels.text",
+    "stylers": [{ "visibility": "on" }]
+  },
+  {
+    "featureType": "landscape.natural",
+    "elementType": "geometry",
+    "stylers": [{ "saturation": -45 }, { "lightness": 8 }]
+  },
+  {
+    "featureType": "poi.park",
+    "elementType": "geometry",
+    "stylers": [{ "saturation": -45 }, { "lightness": 8 }]
+  },
+  {
+    "featureType": "road",
+    "elementType": "geometry",
+    "stylers": [{ "saturation": -45 }, { "lightness": 8 }]
+  },
+  {
+    "featureType": "water",
+    "elementType": "geometry",
+    "stylers": [{ "saturation": -45 }, { "lightness": 8 }]
+  },
+  {
+    "elementType": "labels",
     "stylers": [{ "saturation": -45 }, { "lightness": 8 }]
   },
   {
