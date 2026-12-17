@@ -60,10 +60,13 @@ class LogRepository(
         return deletedCount
     }
 
-    /** One row per restaurant the user has logged, for history suggestions. */
-    fun getRestaurantHistory(): Flow<List<RestaurantHistory>> =
+    /**
+     * One row per restaurant the user has logged, for history suggestions. Leaves out
+     * [editingLogId] (the log being edited), so its own old name isn't suggested back.
+     */
+    fun getRestaurantHistory(editingLogId: Int? = null): Flow<List<RestaurantHistory>> =
         logDao.getRestaurantVisits()
-            .map(::groupRestaurantHistory)
+            .map { visits -> groupRestaurantHistory(visits.filter { it.id != editingLogId }) }
             .flowOn(Dispatchers.Default)
 
     /** The user's places with their visits, for the map (see groupMapPlaces). */
