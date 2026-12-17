@@ -1,6 +1,7 @@
 package com.example.tiptracker.ui.features.matchup
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.tiptracker.data.repository.EloRepository
@@ -21,6 +22,7 @@ fun MatchupRoot(
     viewModel: MatchupViewModel = koinViewModel(parameters = { parametersOf(mode) })
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(uiState.isOver) { if (uiState.isOver) onClose() }
     val credits = collectCredits()
     val eloRepository = koinInject<EloRepository>()
     MatchupDialog(

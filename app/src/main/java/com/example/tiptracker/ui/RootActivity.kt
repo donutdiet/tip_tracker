@@ -26,6 +26,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.example.tiptracker.data.repository.CreditsRepository
 import com.example.tiptracker.data.repository.GoogleAccess
 import com.example.tiptracker.data.repository.GoogleAccessRepository
+import com.example.tiptracker.data.repository.QuickMatchRepository
 import com.example.tiptracker.ui.features.credits.CreditsChip
 import com.example.tiptracker.ui.features.premium.LocalOpenPaywall
 import com.example.tiptracker.ui.features.premium.PremiumTopBarButton
@@ -66,6 +67,7 @@ fun RootActivity() {
     val rootScope = rememberCoroutineScope()
     val googleAccess = koinInject<GoogleAccessRepository>()
     val credits = koinInject<CreditsRepository>()
+    val quickMatch = koinInject<QuickMatchRepository>()
     val openPaywall = { navigator.openFullscreen(RootKey.Paywall) }
 
     val tabEntryProvider: (NavKey) -> NavEntry<NavKey> = entryProvider {
@@ -81,7 +83,11 @@ fun RootActivity() {
             openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
             openUnranked = { navigator.openFullscreen(RootKey.Unranked) },
             openQuickMatch = {
-                navigator.openFullscreen(if (credits.credits.value.isOut) RootKey.Credits else RootKey.QuickMatch)
+                // Going on with an unfinished round is already paid for
+                val needsCredit = quickMatch.unfinished.value == null
+                navigator.openFullscreen(
+                    if (needsCredit && credits.credits.value.isOut) RootKey.Credits else RootKey.QuickMatch
+                )
             },
             // One of its matchup dialogs is open over it
             isRankingsCovered = {

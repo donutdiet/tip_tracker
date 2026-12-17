@@ -14,6 +14,8 @@ import com.example.tiptracker.data.repository.CreditsRepository
 import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogImageRepository
 import com.example.tiptracker.data.repository.LogRepository
+import com.example.tiptracker.data.repository.QuickMatchRepository
+import com.example.tiptracker.data.repository.QuickMatchRound
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -116,6 +118,8 @@ data class MatchupUiState(
     val summary: MatchupSummary? = null,
     // Set when there's no log to compare with from the start
     val noOpponents: NoOpponents? = null,
+    // Nothing left to show: the dialog closes
+    val isOver: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -175,6 +179,7 @@ class MatchupViewModel(
     private val imageRepository: LogImageRepository,
     private val eloRepository: EloRepository,
     private val creditsRepository: CreditsRepository,
+    private val quickMatchRepository: QuickMatchRepository,
     private val elo: Elo,
     private val savedStateHandle: SavedStateHandle,
     private val random: Random = Random
@@ -197,11 +202,8 @@ class MatchupViewModel(
     // Quick match: the logs in this session so far, and how each one's score moved
     private val inSession = mutableSetOf<Int>()
     private val moves = LinkedHashMap<Int, VisitMove>()
-    // Whether the current few matchups have cost their credit yet. Saved, so if Android closes the
-    // app in the background, coming back to the dialog doesn't cost another.
-    private var creditSpent: Boolean
-        get() = savedStateHandle[CREDIT_SPENT] ?: false
-        set(value) { savedStateHandle[CREDIT_SPENT] = value }
+    // Whether the current few matchups have cost their credit yet
+    private var creditSpent = false
     // Whether the user chose to go on with rematches
     private var rematching = false
     private val quickMatch get() = mode == MatchupMode.QuickMatch
@@ -221,7 +223,7 @@ class MatchupViewModel(
                 when (mode) {
                     is MatchupMode.Calibrate -> queue += mode.logId
                     MatchupMode.RankUnranked -> queue += eloRepository.unrankedIds()
-                    MatchupMode.QuickMatch -> return@launch startQuickRounds(isNew = !creditSpent)
+                    MatchupMode.QuickMatch -> return@launch openQuickMatch()
                 }
                 startNextLog()
             } catch (e: Exception) {
@@ -278,10 +280,63 @@ class MatchupViewModel(
         return offered && creditsRepository.credits.value == Credits.Unlimited
     }
 
-    // A round of Quick match: the next few pairs, its results adding to the session's
-    private suspend fun startQuickRounds(isNew: Boolean = true) {
+    // Goes on with a round closed partway, or starts a new one
+    private suspend fun openQuickMatch() {
+        val reopened = savedStateHandle[OPENED] ?: false
+        savedStateHandle[OPENED] = true
+        val unfinished = quickMatchRepository.load()?.takeIf { it.answered < eloRepository.quickMatchRounds }
+        when {
+            unfinished != null -> resumeRound(unfinished)
+            // Android closed the app in the background with this round's results open. Starting
+            // another would cost a credit nobody asked to spend.
+            reopened -> _uiState.update { it.copy(isOver = true) }
+            else -> startQuickRounds()
+        }
+    }
+
+    private suspend fun resumeRound(saved: QuickMatchRound) {
         rounds = eloRepository.quickMatchRounds
-        if (isNew) creditSpent = false
+        creditSpent = true
+        rematching = saved.rematching
+        saved.moves.forEach {
+            moves[it.logId] = VisitMove(it.name, it.before, it.after)
+            inSession += it.logId
+        }
+        _uiState.value = MatchupUiState(round = saved.answered)
+        val unanswered = saved.pair?.takeUnless { isCompared(it) }
+        if (unanswered == null) {
+            nextPair()
+            return
+        }
+        logId = unanswered.logAId
+        inSession += unanswered.logAId
+        inSession += unanswered.logBId
+        val rematch = unanswered.rematchOf?.let { Rematch(unanswered.logAId, unanswered.logBId, it) }
+        showPair(unanswered.logBId, sameRound = false, rematch)
+    }
+
+    // Whether a saved pair was compared after all, e.g. while ranking a log
+    private suspend fun isCompared(pair: QuickMatchRound.Pair): Boolean {
+        val rematchOf = pair.rematchOf ?: return eloRepository.observeOnCooldown(pair.logAId, pair.logBId).first()
+        return eloRepository.observeRematched(Rematch(pair.logAId, pair.logBId, rematchOf)).first()
+    }
+
+    // Keeps the round to go on with if it's closed; [pair] is the one on screen
+    private suspend fun saveRound(answered: Int, pair: QuickMatchRound.Pair? = null) {
+        quickMatchRepository.save(
+            QuickMatchRound(
+                answered = answered,
+                pair = pair,
+                rematching = rematching,
+                moves = moves.map { (id, move) -> QuickMatchRound.Move(id, move.name, move.before, move.after) }
+            )
+        )
+    }
+
+    // A round of Quick match: the next few pairs, its results adding to the session's
+    private suspend fun startQuickRounds() {
+        rounds = eloRepository.quickMatchRounds
+        creditSpent = false
         pair.value = null
         _uiState.value = MatchupUiState()
         nextPair()
@@ -377,12 +432,14 @@ class MatchupViewModel(
         val next = if (wanted) eloRepository.quickMatchPair(exclude = inSession, random = random) else null
         if (next == null) {
             val rematch = if (wanted) eloRepository.rematchPair(exclude = inSession) else null
-            if (rematch != null && rematching) {
+            // Unless premium has ended since
+            if (rematch != null && rematching && creditsRepository.credits.value !is Credits.Limited) {
                 logId = rematch.logAId
                 inSession += rematch.logAId
                 inSession += rematch.logBId
                 return showPair(rematch.logBId, sameRound, rematch)
             }
+            quickMatchRepository.clear()
             if (round == 0 && moves.isEmpty()) {
                 _uiState.update {
                     it.copy(
@@ -427,11 +484,18 @@ class MatchupViewModel(
             )
         }
         pair.value = ids
-        if (quickMatch && !creditSpent) {
-            // Seeing the first pair costs the credit, so reopening Quick match to look for a
-            // certain log isn't free. Closing the dialog right away doesn't stop it.
-            creditSpent = true
-            withContext(NonCancellable) { creditsRepository.spend() }
+        // Closing the dialog right away doesn't stop these
+        if (quickMatch) withContext(NonCancellable) {
+            saveRound(
+                answered = _uiState.value.round - 1,
+                pair = QuickMatchRound.Pair(logId, opponentId, rematch?.lastMatchedAt)
+            )
+            // Seeing the first pair costs the credit; closing and reopening shows the same pair,
+            // so there's no looking for a certain log
+            if (!creditSpent) {
+                creditSpent = true
+                creditsRepository.spend()
+            }
         }
         return true
     }
@@ -469,6 +533,9 @@ class MatchupViewModel(
                 val subject = if (onTop) top else bottom
                 addMove(subject.id, subject.name, subjectScore - subjectChange, subjectScore)
                 addMove(opponent.id, opponent.name, opponentScore - opponentChange, opponentScore)
+                if (quickMatch) {
+                    if (state.round < rounds) saveRound(answered = state.round) else quickMatchRepository.clear()
+                }
                 recaps += MatchupRecap(
                     opponentName = opponent.name,
                     outcome = outcome,
@@ -555,7 +622,7 @@ class MatchupViewModel(
 
     private companion object {
         // Long enough to see both scores move
-        const val CREDIT_SPENT = "creditSpent"
+        const val OPENED = "opened"
         const val RESULT_SHOWN_MS = 1_400L
     }
 }

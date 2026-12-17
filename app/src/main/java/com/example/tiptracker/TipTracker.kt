@@ -19,6 +19,7 @@ import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogImageRepository
 import com.example.tiptracker.data.repository.LogRepository
 import com.example.tiptracker.data.repository.PlacesRepository
+import com.example.tiptracker.data.repository.QuickMatchRepository
 import com.example.tiptracker.data.repository.SettingsRepository
 import com.example.tiptracker.ui.features.matchup.MatchupMode
 import com.example.tiptracker.ui.features.matchup.MatchupViewModel
@@ -83,6 +84,9 @@ val appModule = module {
     single(createdAtStart = true) {
         CreditsRepository(get(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Default))
     }
+    single(createdAtStart = true) {
+        QuickMatchRepository(get(), CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    }
     single { LogImageRepository(get(), get()) }
     single {
         ConnectivityRepository(
@@ -95,7 +99,7 @@ val appModule = module {
     viewModel { SettingsViewModel(get(), get()) }
     viewModel { LogsViewModel(get()) }
     viewModel { (logId: Int) -> LogDetailViewModel(logId, get(), get(), get(), get()) }
-    viewModel { (mode: MatchupMode) -> MatchupViewModel(mode, get(), get(), get(), get(), get(), get()) }
+    viewModel { (mode: MatchupMode) -> MatchupViewModel(mode, get(), get(), get(), get(), get(), get(), get()) }
     viewModel { RankingsViewModel(get()) }
     viewModel { UnrankedViewModel(get()) }
     viewModel { (logId: Int) -> MatchupHistoryViewModel(logId, get(), get()) }

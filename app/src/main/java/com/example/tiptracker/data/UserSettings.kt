@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -27,4 +28,6 @@ object SettingsKeys {
     // premium (see CreditsRepository). Stored under neutral names, as "credits" may be renamed.
     val CREDIT_BALANCE = intPreferencesKey("match_balance")
     val CREDITS_REFILLED_ON = longPreferencesKey("match_balance_refilled_on")
+    // A Quick match round closed partway, as JSON (see QuickMatchRepository)
+    val QUICK_MATCH_ROUND = stringPreferencesKey("quick_match_round")
 }

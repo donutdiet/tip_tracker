@@ -12,6 +12,8 @@ import com.example.tiptracker.data.repository.CreditsRepository
 import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogImageRepository
 import com.example.tiptracker.data.repository.LogRepository
+import com.example.tiptracker.data.repository.QuickMatchRepository
+import com.example.tiptracker.data.repository.QuickMatchRound
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -82,6 +84,13 @@ class MatchupViewModelTest {
         every { credits } returns this@MatchupViewModelTest.credits
     }
 
+    private var savedRound: QuickMatchRound? = null
+    private val quickMatchRepository = mockk<QuickMatchRepository> {
+        coEvery { load() } answers { savedRound }
+        coEvery { save(any()) } answers { savedRound = firstArg() }
+        coEvery { clear() } answers { savedRound = null }
+    }
+
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
 
@@ -97,7 +106,7 @@ class MatchupViewModelTest {
         mode: MatchupMode = MatchupMode.Calibrate(1),
         saved: SavedStateHandle = SavedStateHandle()
     ) =
-        MatchupViewModel(mode, logRepository, imageRepository, eloRepository, creditsRepository, elo, saved, Random(seed))
+        MatchupViewModel(mode, logRepository, imageRepository, eloRepository, creditsRepository, quickMatchRepository, elo, saved, Random(seed))
 
     @Test
     fun `tapping the ranked log's card is a win for it, wherever it's shown`() = runTest(dispatcher) {
@@ -344,13 +353,53 @@ class MatchupViewModelTest {
     }
 
     @Test
-    fun `coming back after the app was closed in the background doesn't cost another credit`() = runTest(dispatcher) {
+    fun `reopening quick match goes on from the same pair without another credit`() = runTest(dispatcher) {
+        coEvery { eloRepository.quickMatchPair(any(), any()) } returnsMany listOf(
+            subject to opponents[0], second to opponents[1], subject to opponents[2]
+        )
+        val closed = viewModel(seed = 0, mode = MatchupMode.QuickMatch)
+        advanceUntilIdle()
+        closed.onAction(MatchupAction.Pick(MatchupPick.TOP))
+        advanceUntilIdle()
+        assertEquals(2, closed.uiState.value.round)
+
+        val reopened = viewModel(seed = 0, mode = MatchupMode.QuickMatch)
+        advanceUntilIdle()
+        val state = reopened.uiState.value
+        assertEquals(setOf(5, 3), setOf(state.top?.id, state.bottom?.id))
+        assertEquals(2, state.round)
+
+        // The results still have the visits from before it was closed, and end the round
+        reopened.onAction(MatchupAction.Pick(MatchupPick.TOP))
+        advanceUntilIdle()
+        assertEquals(4, reopened.uiState.value.summary?.moves?.size)
+        assertEquals(null, savedRound)
+        coVerify(exactly = 1) { creditsRepository.spend() }
+    }
+
+    @Test
+    fun `a saved pair compared meanwhile is swapped for another`() = runTest(dispatcher) {
+        savedRound = QuickMatchRound(answered = 1, pair = QuickMatchRound.Pair(1, 2))
+        every { eloRepository.observeOnCooldown(1, 2) } returns flowOf(true)
+        coEvery { eloRepository.quickMatchPair(any(), any()) } returns (second to opponents[1])
+        val vm = viewModel(seed = 0, mode = MatchupMode.QuickMatch)
+        advanceUntilIdle()
+        assertEquals(setOf(5, 3), setOf(vm.uiState.value.top?.id, vm.uiState.value.bottom?.id))
+        assertEquals(2, vm.uiState.value.round)
+        coVerify(exactly = 0) { creditsRepository.spend() }
+    }
+
+    @Test
+    fun `restoring the dialog after its round was finished closes it instead of starting another`() = runTest(dispatcher) {
         coEvery { eloRepository.quickMatchPair(any(), any()) } returns (subject to opponents[0])
         val saved = SavedStateHandle()
-        repeat(2) {
-            viewModel(seed = 0, mode = MatchupMode.QuickMatch, saved = saved)
-            advanceUntilIdle()
-        }
+        viewModel(seed = 0, mode = MatchupMode.QuickMatch, saved = saved)
+        advanceUntilIdle()
+        savedRound = null
+
+        val restored = viewModel(seed = 0, mode = MatchupMode.QuickMatch, saved = saved)
+        advanceUntilIdle()
+        assertTrue(restored.uiState.value.isOver)
         coVerify(exactly = 1) { creditsRepository.spend() }
     }
 

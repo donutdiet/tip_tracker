@@ -117,6 +117,8 @@ import com.example.tiptracker.ui.components.SketchBar
 @Composable
 fun RankingsPage(
     uiState: RankingsUiState,
+    // Whether a Quick match round was closed partway, to go on with
+    canResume: Boolean,
     // Whether Quick match costs a credit, shown on its button; not for premium users
     quickMatchCosts: Boolean,
     onLogClick: (Int) -> Unit,
@@ -166,7 +168,8 @@ fun RankingsPage(
                 // Logs tab's Map button; its menu has the rest
                 QuickMatchButton(
                     unranked = uiState.unranked.size,
-                    showCost = quickMatchCosts,
+                    canResume = canResume,
+                    showCost = quickMatchCosts && !canResume,
                     onQuickMatch = onQuickMatch,
                     onOpenUnranked = onOpenUnranked,
                     modifier = Modifier
@@ -186,6 +189,7 @@ fun RankingsPage(
 @Composable
 private fun QuickMatchButton(
     unranked: Int,
+    canResume: Boolean,
     showCost: Boolean,
     onQuickMatch: () -> Unit,
     onOpenUnranked: () -> Unit,
@@ -214,7 +218,11 @@ private fun QuickMatchButton(
                     modifier = Modifier.size(FLOATING_BUTTON_ICON_SIZE)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Quick match", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                Text(
+                    text = if (canResume) "Resume match" else "Quick match",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1
+                )
                 if (showCost) CreditCost(modifier = Modifier.padding(start = 8.dp))
             }
         },
