@@ -12,9 +12,9 @@ import kotlinx.serialization.Serializable
 
     @Serializable data object Paywall : RootKey
 
-    @Serializable data object ChangePlan : RootKey
+    @Serializable data object Plan : RootKey
 
-    @Serializable data object CustomerCenter : RootKey
+    @Serializable data object ChangePlan : RootKey
 
     @Serializable data class LogDetail(val id: Int) : RootKey
 

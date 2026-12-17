@@ -27,6 +27,7 @@ import com.example.tiptracker.ui.tabs.rankings.RankingsViewModel
 import com.example.tiptracker.ui.features.unranked.UnrankedViewModel
 import com.example.tiptracker.ui.features.matchuphistory.MatchupHistoryViewModel
 import com.example.tiptracker.ui.features.editlog.EditLogViewModel
+import com.example.tiptracker.ui.features.premium.PlanViewModel
 import com.example.tiptracker.ui.features.settings.SettingsViewModel
 import com.example.tiptracker.ui.features.logdetail.LogDetailViewModel
 import com.example.tiptracker.ui.features.logimagemanager.LogImageManagerViewModel
@@ -97,6 +98,7 @@ val appModule = module {
     // ViewModels
     viewModel { HomeViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get()) }
+    viewModel { PlanViewModel(get()) }
     viewModel { LogsViewModel(get()) }
     viewModel { (logId: Int) -> LogDetailViewModel(logId, get(), get(), get(), get()) }
     viewModel { (mode: MatchupMode) -> MatchupViewModel(mode, get(), get(), get(), get(), get(), get(), get()) }

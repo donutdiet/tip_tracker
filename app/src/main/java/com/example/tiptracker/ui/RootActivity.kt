@@ -127,13 +127,8 @@ fun RootActivity() {
             openMatchupHistory = { navigator.openFullscreen(RootKey.MatchupHistory(it)) },
             openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
             openPaywall = openPaywall,
-            openCustomerCenter = { navigator.openFullscreen(RootKey.CustomerCenter) },
+            openPlan = { navigator.openFullscreen(RootKey.Plan) },
             openChangePlan = { navigator.openFullscreen(RootKey.ChangePlan) },
-            // Closes the Customer Center under it too, which would still show the old plan
-            onPlanChanged = {
-                navigator.goBack()
-                navigator.goBack()
-            },
             openCredits = { navigator.openFullscreen(RootKey.Credits) },
             // In place of the credits dialog, so closing the paywall goes back to what opened it:
             // the Rankings tab, or Quick match's results with Keep going
@@ -196,7 +191,7 @@ fun AppRoot(
                 actions = {
                     PremiumTopBarButton(
                         onOpenPaywall = { navigator.openFullscreen(RootKey.Paywall) },
-                        onOpenPlan = { navigator.openFullscreen(RootKey.CustomerCenter) }
+                        onOpenPlan = { navigator.openFullscreen(RootKey.Plan) }
                     )
                     IconButton(onClick = { navigator.openFullscreen(RootKey.Settings) }) {
                         Icon(

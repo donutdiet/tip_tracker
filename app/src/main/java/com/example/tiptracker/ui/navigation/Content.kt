@@ -13,8 +13,8 @@ import com.example.tiptracker.ui.features.editlog.EditLogRoot
 import com.example.tiptracker.ui.features.logdetail.LogDetailRoot
 import com.example.tiptracker.ui.features.logimagemanager.LogImageManagerRoot
 import com.example.tiptracker.ui.features.map.MapRoot
-import com.example.tiptracker.ui.features.premium.CustomerCenterRoot
 import com.example.tiptracker.ui.features.premium.PaywallRoot
+import com.example.tiptracker.ui.features.premium.PlanRoot
 import com.example.tiptracker.ui.features.settings.SettingsRoot
 import com.example.tiptracker.ui.features.unranked.UnrankedRoot
 import com.example.tiptracker.ui.tabs.home.HomeRoot
@@ -78,9 +78,8 @@ fun EntryProviderScope<NavKey>.rootEntries(
     openRankUnranked: () -> Unit,
     isMatchupOpen: () -> Boolean,
     openPaywall: () -> Unit,
-    openCustomerCenter: () -> Unit,
+    openPlan: () -> Unit,
     openChangePlan: () -> Unit,
-    onPlanChanged: () -> Unit,
     openCredits: () -> Unit,
     upgradeFromCredits: () -> Unit,
     snackbarHostState: SnackbarHostState
@@ -89,7 +88,7 @@ fun EntryProviderScope<NavKey>.rootEntries(
         SettingsRoot(
             onBack = navigateBack,
             onOpenPaywall = openPaywall,
-            onOpenCustomerCenter = openCustomerCenter
+            onOpenPlan = openPlan
         )
     }
 
@@ -97,12 +96,12 @@ fun EntryProviderScope<NavKey>.rootEntries(
         PaywallRoot(onClose = navigateBack)
     }
 
-    entry<RootKey.CustomerCenter> {
-        CustomerCenterRoot(onClose = navigateBack, onChangePlan = openChangePlan)
+    entry<RootKey.Plan> {
+        PlanRoot(onBack = navigateBack, onChangePlan = openChangePlan)
     }
 
     entry<RootKey.ChangePlan> {
-        PaywallRoot(onClose = navigateBack, changingPlan = true, onPurchased = onPlanChanged)
+        PaywallRoot(onClose = navigateBack, changingPlan = true)
     }
 
     entry<RootKey.LogDetail> { key ->

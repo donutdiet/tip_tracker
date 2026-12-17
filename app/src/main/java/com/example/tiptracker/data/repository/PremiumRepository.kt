@@ -1,14 +1,18 @@
 package com.example.tiptracker.data.repository
 
+import com.revenuecat.purchases.CacheFetchPolicy
 import com.revenuecat.purchases.CustomerInfo
 import com.revenuecat.purchases.Purchases
+import com.revenuecat.purchases.SubscriptionInfo
 import com.revenuecat.purchases.awaitCustomerInfo
+import com.revenuecat.purchases.awaitRestore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 /**
  * Whether the user has premium (a subscription or lifetime access). The rest of the app reads
@@ -22,15 +26,41 @@ interface PremiumRepository {
 
     /** What premium comes from, for changing plans. Null until known. */
     val plan: StateFlow<PremiumPlan?>
+
+    /** Asks for the latest status, for changes made in Google Play. Keeps the last one offline. */
+    suspend fun refresh()
+
+    /** Finds what this Google account has bought, e.g. on another phone. Throws if it can't. */
+    suspend fun restorePurchases()
 }
 
-/** Both can be true: buying lifetime access doesn't cancel a subscription. */
+/**
+ * What premium comes from. Someone can have both lifetime access and a subscription: buying
+ * lifetime doesn't cancel it.
+ *
+ * @param ends when premium runs out or renews; null for lifetime.
+ * @param subscription the active one, preferring one that will renew.
+ */
 data class PremiumPlan(
     val isLifetime: Boolean,
-    /** The subscription that will renew; null without one, or once it's cancelled. */
-    val renewing: Subscription?
+    val ends: Instant? = null,
+    val subscription: Subscription? = null
 ) {
-    enum class Subscription { Monthly, Yearly, Other }
+    /** The subscription, if it can still charge the user. */
+    val renewing: Subscription? get() = subscription?.takeIf { it.status != Status.Cancelled }
+
+    /** @param lastCharge the price paid, formatted with its currency. */
+    data class Subscription(
+        val period: Period,
+        val status: Status,
+        val lastCharge: String?,
+        val manageUrl: String?
+    )
+
+    enum class Period { Monthly, Yearly, Other }
+
+    /** PaymentProblem: Google Play couldn't charge them, and keeps trying for a while. */
+    enum class Status { Renewing, Cancelled, PaymentProblem }
 }
 
 /** The RevenueCat entitlement every premium product (monthly, yearly, lifetime) grants. */
@@ -64,24 +94,51 @@ class RevenueCatPremiumRepository(scope: CoroutineScope) : PremiumRepository {
         }
     }
 
+    override suspend fun refresh() {
+        try {
+            update(Purchases.sharedInstance.awaitCustomerInfo(CacheFetchPolicy.FETCH_CURRENT))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("PremiumRepository", "Couldn't refresh premium status", e)
+        }
+    }
+
+    override suspend fun restorePurchases() = update(Purchases.sharedInstance.awaitRestore())
+
     private fun update(info: CustomerInfo) {
         val entitlement = info.entitlements[PREMIUM_ENTITLEMENT_ID]?.takeIf { it.isActive }
         _plan.value = PremiumPlan(
             // Only lifetime access never expires
             isLifetime = entitlement != null && entitlement.expirationDate == null,
-            renewing = info.subscriptionsByProductIdentifier.values
-                .filter { it.isActive && it.willRenew }
-                .maxByOrNull { it.purchaseDate }
-                // Google Play names the plan separately; RevenueCat's Test Store only has the product
-                ?.let { subscriptionOf(it.productPlanIdentifier ?: it.productIdentifier) }
+            ends = entitlement?.expirationDate?.toInstant(),
+            subscription = info.subscriptionsByProductIdentifier.values
+                .filter { it.isActive }
+                .maxWithOrNull(compareBy({ statusOf(it) != PremiumPlan.Status.Cancelled }, { it.purchaseDate }))
+                ?.let {
+                    PremiumPlan.Subscription(
+                        // Google Play names the plan separately; RevenueCat's Test Store only has the product
+                        period = periodOf(it.productPlanIdentifier ?: it.productIdentifier),
+                        status = statusOf(it),
+                        lastCharge = it.price?.takeIf { price -> price.amountMicros > 0 }?.formatted,
+                        manageUrl = it.managementURL?.toString()
+                    )
+                }
         )
         _isPremium.value = entitlement != null
     }
 
-    private fun subscriptionOf(planId: String) = when (planId) {
-        "monthly" -> PremiumPlan.Subscription.Monthly
-        "yearly" -> PremiumPlan.Subscription.Yearly
-        else -> PremiumPlan.Subscription.Other
+    private fun statusOf(subscription: SubscriptionInfo) = when {
+        subscription.willRenew -> PremiumPlan.Status.Renewing
+        subscription.billingIssuesDetectedAt != null && subscription.unsubscribeDetectedAt == null ->
+            PremiumPlan.Status.PaymentProblem
+        else -> PremiumPlan.Status.Cancelled
+    }
+
+    private fun periodOf(planId: String) = when (planId) {
+        "monthly" -> PremiumPlan.Period.Monthly
+        "yearly" -> PremiumPlan.Period.Yearly
+        else -> PremiumPlan.Period.Other
     }
 }
 
@@ -89,4 +146,6 @@ class RevenueCatPremiumRepository(scope: CoroutineScope) : PremiumRepository {
 class NoBillingPremiumRepository : PremiumRepository {
     override val isPremium: StateFlow<Boolean?> = MutableStateFlow(false)
     override val plan: StateFlow<PremiumPlan?> = MutableStateFlow(null)
+    override suspend fun refresh() = Unit
+    override suspend fun restorePurchases() = Unit
 }

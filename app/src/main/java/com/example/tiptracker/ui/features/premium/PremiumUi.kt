@@ -57,7 +57,7 @@ fun collectGoogleAccess(): GoogleAccess {
 
 /**
  * The top bar's Premium button: an outlined crown that opens the paywall, or once premium, a
- * filled gold one that opens the plan (Customer Center). Hidden until premium status loads, so
+ * filled gold one that opens the plan. Hidden until premium status loads, so
  * it never shows the wrong one first.
  */
 @Composable

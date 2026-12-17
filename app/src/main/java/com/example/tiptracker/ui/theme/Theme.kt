@@ -175,7 +175,7 @@ fun TipTrackerTheme(
         }
     }
 
-    // RevenueCat's paywall and Customer Center go by the phone's dark mode, not the app's setting,
+    // RevenueCat's paywall goes by the phone's dark mode, not the app's setting,
     // so tell everything inside the theme that the phone matches
     val phoneConfiguration = LocalConfiguration.current
     val configuration = remember(phoneConfiguration, darkTheme) {

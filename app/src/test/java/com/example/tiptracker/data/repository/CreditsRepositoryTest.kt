@@ -36,6 +36,8 @@ class CreditsRepositoryTest {
     private val premiumRepository = object : PremiumRepository {
         override val isPremium = premium
         override val plan = MutableStateFlow<PremiumPlan?>(null)
+        override suspend fun refresh() = Unit
+        override suspend fun restorePurchases() = Unit
     }
 
     private fun TestScope.repository() =
