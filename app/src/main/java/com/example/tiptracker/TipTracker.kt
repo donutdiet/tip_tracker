@@ -9,6 +9,7 @@ import com.example.tiptracker.data.helper.ImageStorageHelper
 import com.example.tiptracker.data.helper.LocationProvider
 import com.example.tiptracker.data.model.Elo
 import com.example.tiptracker.data.repository.ConnectivityRepository
+import com.example.tiptracker.data.repository.CreditsRepository
 import com.example.tiptracker.data.repository.GoogleAccessRepository
 import com.example.tiptracker.data.repository.NoBillingPremiumRepository
 import com.example.tiptracker.data.repository.PremiumRepository
@@ -18,6 +19,7 @@ import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogImageRepository
 import com.example.tiptracker.data.repository.LogRepository
 import com.example.tiptracker.data.repository.PlacesRepository
+import com.example.tiptracker.data.repository.QuickMatchRepository
 import com.example.tiptracker.data.repository.SettingsRepository
 import com.example.tiptracker.ui.features.matchup.MatchupMode
 import com.example.tiptracker.ui.features.matchup.MatchupViewModel
@@ -25,6 +27,7 @@ import com.example.tiptracker.ui.tabs.rankings.RankingsViewModel
 import com.example.tiptracker.ui.features.unranked.UnrankedViewModel
 import com.example.tiptracker.ui.features.matchuphistory.MatchupHistoryViewModel
 import com.example.tiptracker.ui.features.editlog.EditLogViewModel
+import com.example.tiptracker.ui.features.premium.PlanViewModel
 import com.example.tiptracker.ui.features.settings.SettingsViewModel
 import com.example.tiptracker.ui.features.logdetail.LogDetailViewModel
 import com.example.tiptracker.ui.features.logimagemanager.LogImageManagerViewModel
@@ -67,7 +70,7 @@ val appModule = module {
     single { SettingsRepository(get()) }
     single { PlacesRepository(androidContext(), get()) }
 
-    // Premium and the free trial
+    // Premium, the free trial and credits
     single<PremiumRepository> {
         // Purchases is configured in TipTracker.onCreate exactly when there's a key
         if (BuildConfig.REVENUECAT_API_KEY.isNotEmpty()) {
@@ -78,6 +81,13 @@ val appModule = module {
     }
     single { TrialRepository(get(), get()) }
     single { GoogleAccessRepository(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
+    // Created at startup, so refills are added then
+    single(createdAtStart = true) {
+        CreditsRepository(get(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    }
+    single(createdAtStart = true) {
+        QuickMatchRepository(get(), CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    }
     single { LogImageRepository(get(), get()) }
     single {
         ConnectivityRepository(
@@ -88,9 +98,10 @@ val appModule = module {
     // ViewModels
     viewModel { HomeViewModel(get(), get(), get(), get(), get(), get()) }
     viewModel { SettingsViewModel(get(), get()) }
+    viewModel { PlanViewModel(get()) }
     viewModel { LogsViewModel(get()) }
     viewModel { (logId: Int) -> LogDetailViewModel(logId, get(), get(), get(), get()) }
-    viewModel { (mode: MatchupMode) -> MatchupViewModel(mode, get(), get(), get(), get()) }
+    viewModel { (mode: MatchupMode) -> MatchupViewModel(mode, get(), get(), get(), get(), get(), get(), get()) }
     viewModel { RankingsViewModel(get()) }
     viewModel { UnrankedViewModel(get()) }
     viewModel { (logId: Int) -> MatchupHistoryViewModel(logId, get(), get()) }

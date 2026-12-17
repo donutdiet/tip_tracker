@@ -21,6 +21,9 @@ class Navigator(private val state: NavigationState) {
 
     // ----- Root layer (no scaffold chrome) -----
     fun openFullscreen(route: NavKey) {
+        // A double tap would open it twice, and the two would share their state: the paywall, which
+        // closes only once, could then never be closed
+        if (state.rootBackStack.lastOrNull() == route) return
         // Prevent stale root-level snackbars from resurfacing after fullscreen navigation.
         state.snackBarHostState.currentSnackbarData?.dismiss()
         state.rootBackStack.add(route)

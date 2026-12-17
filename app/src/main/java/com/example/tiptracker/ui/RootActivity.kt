@@ -23,8 +23,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import com.example.tiptracker.data.repository.CreditsRepository
 import com.example.tiptracker.data.repository.GoogleAccess
 import com.example.tiptracker.data.repository.GoogleAccessRepository
+import com.example.tiptracker.data.repository.QuickMatchRepository
+import com.example.tiptracker.ui.features.credits.CreditsChip
 import com.example.tiptracker.ui.features.premium.LocalOpenPaywall
 import com.example.tiptracker.ui.features.premium.PremiumTopBarButton
 import org.koin.compose.koinInject
@@ -63,6 +66,8 @@ fun RootActivity() {
     val navigator = remember { Navigator(navigationState) }
     val rootScope = rememberCoroutineScope()
     val googleAccess = koinInject<GoogleAccessRepository>()
+    val credits = koinInject<CreditsRepository>()
+    val quickMatch = koinInject<QuickMatchRepository>()
     val openPaywall = { navigator.openFullscreen(RootKey.Paywall) }
 
     val tabEntryProvider: (NavKey) -> NavEntry<NavKey> = entryProvider {
@@ -77,7 +82,13 @@ fun RootActivity() {
             openNewLog = { navigator.switchTab(TabKey.Home) },
             openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
             openUnranked = { navigator.openFullscreen(RootKey.Unranked) },
-            openQuickMatch = { navigator.openFullscreen(RootKey.QuickMatch) },
+            openQuickMatch = {
+                // Going on with an unfinished round is already paid for
+                val needsCredit = quickMatch.unfinished.value == null
+                navigator.openFullscreen(
+                    if (needsCredit && credits.credits.value.isOut) RootKey.Credits else RootKey.QuickMatch
+                )
+            },
             // One of its matchup dialogs is open over it
             isRankingsCovered = {
                 navigationState.rootBackStack.lastOrNull().let { it == RootKey.RankUnranked || it == RootKey.QuickMatch }
@@ -116,7 +127,15 @@ fun RootActivity() {
             openMatchupHistory = { navigator.openFullscreen(RootKey.MatchupHistory(it)) },
             openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
             openPaywall = openPaywall,
-            openCustomerCenter = { navigator.openFullscreen(RootKey.CustomerCenter) },
+            openPlan = { navigator.openFullscreen(RootKey.Plan) },
+            openChangePlan = { navigator.openFullscreen(RootKey.ChangePlan) },
+            openCredits = { navigator.openFullscreen(RootKey.Credits) },
+            // In place of the credits dialog, so closing the paywall goes back to what opened it:
+            // the Rankings tab, or Quick match's results with Keep going
+            upgradeFromCredits = {
+                navigator.goBack()
+                openPaywall()
+            },
             // A matchup dialog is open somewhere beneath, however deep
             isMatchupOpen = {
                 navigationState.rootBackStack.any {
@@ -162,10 +181,17 @@ fun AppRoot(
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
                 ),
+                navigationIcon = {
+                    CreditsChip(
+                        onClick = { navigator.openFullscreen(RootKey.Credits) },
+                        // As far from the edge as the settings icon on the other side
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                },
                 actions = {
                     PremiumTopBarButton(
                         onOpenPaywall = { navigator.openFullscreen(RootKey.Paywall) },
-                        onOpenPlan = { navigator.openFullscreen(RootKey.CustomerCenter) }
+                        onOpenPlan = { navigator.openFullscreen(RootKey.Plan) }
                     )
                     IconButton(onClick = { navigator.openFullscreen(RootKey.Settings) }) {
                         Icon(

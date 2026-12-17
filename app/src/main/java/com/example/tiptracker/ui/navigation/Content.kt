@@ -8,12 +8,13 @@ import androidx.navigation3.scene.DialogSceneStrategy
 import com.example.tiptracker.ui.features.matchup.MatchupMode
 import com.example.tiptracker.ui.features.matchup.MatchupRoot
 import com.example.tiptracker.ui.features.matchuphistory.MatchupHistoryRoot
+import com.example.tiptracker.ui.features.credits.CreditsRoot
 import com.example.tiptracker.ui.features.editlog.EditLogRoot
 import com.example.tiptracker.ui.features.logdetail.LogDetailRoot
 import com.example.tiptracker.ui.features.logimagemanager.LogImageManagerRoot
 import com.example.tiptracker.ui.features.map.MapRoot
-import com.example.tiptracker.ui.features.premium.CustomerCenterRoot
 import com.example.tiptracker.ui.features.premium.PaywallRoot
+import com.example.tiptracker.ui.features.premium.PlanRoot
 import com.example.tiptracker.ui.features.settings.SettingsRoot
 import com.example.tiptracker.ui.features.unranked.UnrankedRoot
 import com.example.tiptracker.ui.tabs.home.HomeRoot
@@ -77,14 +78,17 @@ fun EntryProviderScope<NavKey>.rootEntries(
     openRankUnranked: () -> Unit,
     isMatchupOpen: () -> Boolean,
     openPaywall: () -> Unit,
-    openCustomerCenter: () -> Unit,
+    openPlan: () -> Unit,
+    openChangePlan: () -> Unit,
+    openCredits: () -> Unit,
+    upgradeFromCredits: () -> Unit,
     snackbarHostState: SnackbarHostState
 ) {
     entry<RootKey.Settings> {
         SettingsRoot(
             onBack = navigateBack,
             onOpenPaywall = openPaywall,
-            onOpenCustomerCenter = openCustomerCenter
+            onOpenPlan = openPlan
         )
     }
 
@@ -92,8 +96,12 @@ fun EntryProviderScope<NavKey>.rootEntries(
         PaywallRoot(onClose = navigateBack)
     }
 
-    entry<RootKey.CustomerCenter> {
-        CustomerCenterRoot(onClose = navigateBack)
+    entry<RootKey.Plan> {
+        PlanRoot(onBack = navigateBack, onChangePlan = openChangePlan)
+    }
+
+    entry<RootKey.ChangePlan> {
+        PaywallRoot(onClose = navigateBack, changingPlan = true)
     }
 
     entry<RootKey.LogDetail> { key ->
@@ -162,8 +170,15 @@ fun EntryProviderScope<NavKey>.rootEntries(
         MatchupRoot(
             mode = MatchupMode.QuickMatch,
             onClose = navigateBack,
-            onOpenLog = openLogDetail
+            onOpenLog = openLogDetail,
+            onOutOfCredits = openCredits
         )
+    }
+
+    entry<RootKey.Credits>(
+        metadata = DialogSceneStrategy.dialog(DialogProperties(usePlatformDefaultWidth = false))
+    ) {
+        CreditsRoot(onClose = navigateBack, onUpgrade = upgradeFromCredits)
     }
 
     entry<RootKey.MatchupHistory> { key ->

@@ -7,8 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.tiptracker.data.repository.Credits
+import com.example.tiptracker.data.repository.QuickMatchRepository
+import com.example.tiptracker.ui.features.credits.collectCredits
 import kotlinx.coroutines.delay
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 
 /**
  * The Rankings tab. While a matchup dialog is open over it ([isCovered]), the list stays as it
@@ -27,8 +31,11 @@ fun RankingsRoot(
     val live by viewModel.uiState.collectAsStateWithLifecycle()
     val covered = isCovered()
     var shown by remember { mutableStateOf(live) }
+    // The round being played counts as unfinished, so this waits for the dialog to close too
+    val unfinished by koinInject<QuickMatchRepository>().unfinished.collectAsStateWithLifecycle()
+    var canResume by remember { mutableStateOf(unfinished != null) }
     var heldWhileCovered by remember { mutableStateOf(false) }
-    LaunchedEffect(live, covered) {
+    LaunchedEffect(live, unfinished, covered) {
         if (covered) {
             heldWhileCovered = true
             return@LaunchedEffect
@@ -39,9 +46,12 @@ fun RankingsRoot(
             heldWhileCovered = false
         }
         shown = live
+        canResume = unfinished != null
     }
     RankingsPage(
         uiState = shown,
+        canResume = canResume,
+        quickMatchCosts = collectCredits() is Credits.Limited,
         onLogClick = onLogClick,
         onRankUnranked = onRankUnranked,
         onOpenUnranked = onOpenUnranked,

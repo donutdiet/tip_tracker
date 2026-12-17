@@ -15,6 +15,8 @@ import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -26,6 +28,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -107,7 +111,9 @@ import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.MapStyleOptions
 import com.google.android.gms.maps.model.LatLng
 import com.google.android.gms.maps.model.LatLngBounds
+import com.google.maps.android.clustering.Cluster
 import com.google.maps.android.clustering.ClusterItem
+import com.google.maps.android.clustering.ClusterManager
 import com.google.maps.android.clustering.view.ClusterRenderer
 import com.google.maps.android.clustering.view.DefaultClusterRenderer
 import com.google.maps.android.compose.CameraMoveStartedReason
@@ -127,7 +133,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.roundToInt
@@ -382,6 +387,52 @@ private fun PlacesMap(
             .drop(1)
             .collect { renderer.setAnimation(true) }
     }
+    val clusteredBy = remember { arrayOfNulls<ClusterManager<PlaceMarker>>(1) }
+    val clusters = remember { PlaceClusters<PlaceMarker>(CLUSTER_DISTANCE_DP) }
+    // Where the latest touch began, for telling which marker was meant. Not state: nothing
+    // is drawn from it.
+    val lastTouch = remember { arrayOfNulls<Offset>(1) }
+
+    // The marker or cluster a tap was for. The map takes taps for a marker from about three times
+    // its size, over its neighbours, so this picks the nearest to the finger within a normal
+    // touch target, or null for the map itself. Without a touch (a screen reader's click), it's
+    // [clicked], the one the map reports.
+    fun tapped(clicked: Cluster<PlaceMarker>?): Cluster<PlaceMarker>? {
+        val touch = lastTouch[0] ?: return clicked
+        lastTouch[0] = null
+        val projection = cameraPositionState.projection ?: return clicked
+        return clusters.shown
+            .map { cluster ->
+                val point = projection.toScreenLocation(cluster.position)
+                cluster to (Offset(point.x.toFloat(), point.y.toFloat()) - touch).getDistance()
+            }
+            .filter { (_, distance) -> distance <= with(density) { TAP_RADIUS.toPx() } }
+            .minByOrNull { (_, distance) -> distance }
+            ?.first
+    }
+
+    // Zooms in just until every place in the cluster stands on its own, or as far as they all
+    // still fit on screen if some are too close together for that
+    fun zoomInto(cluster: Cluster<PlaceMarker>) {
+        val positions = cluster.items.map { it.position }
+        val bounds = LatLngBounds.builder().apply { positions.forEach(::include) }.build()
+        val fits = zoomToFit(
+            positions,
+            widthDp = maxWidth.value - (padding.left + padding.right) / density.density,
+            heightDp = maxHeight.value - (padding.top + padding.bottom) / density.density
+        )
+        val zoom = minOf(zoomToSeparate(positions), fits, MAX_ZOOM.toDouble()).toFloat()
+        scope.launch {
+            cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(bounds.center, zoom))
+        }
+    }
+
+    fun onTap(cluster: Cluster<PlaceMarker>?) = when {
+        cluster == null -> onMapClick()
+        cluster.size >= MIN_CLUSTER_SIZE -> zoomInto(cluster)
+        else -> onPlaceClick(cluster.items.first().place)
+    }
+
     val context = LocalContext.current
     // Follows the app's theme (its own dark mode setting, not only the system's)
     val darkMap = MaterialTheme.colorScheme.background.luminance() < 0.5f
@@ -436,18 +487,27 @@ private fun PlacesMap(
     )
 
     GoogleMap(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            // Only notes where touches start; the map still gets them all
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    lastTouch[0] = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).position
+                }
+            },
         cameraPositionState = cameraPositionState,
         // Drawn before the tiles and style load, so start in the map's own color
         googleMapOptionsFactory = { GoogleMapOptions().backgroundColor(placeholder.toArgb()) },
         // The SDK's base map otherwise follows the system's dark mode, not the app's setting
         mapColorScheme = if (darkMap) ComposeMapColorScheme.DARK else ComposeMapColorScheme.LIGHT,
-        // The user's places are the point, so the map stays quiet: no other businesses' icons
-        // (which also duplicated logged restaurants), and muted colors so the badges stand out
+        // The user's places are the point, so the map stays quiet: no markers or names of
+        // Google's for places, stations or buildings (only areas, roads and parks), and muted colors so the badges stand out. The light style
+        // leaves the land as it is: between zooms 16 and 17, Google tints any land a style
+        // changes, which turned the light map gray-green.
         properties = MapProperties(mapStyleOptions = mapStyle),
         uiSettings = MapUiSettings(mapToolbarEnabled = false, zoomControlsEnabled = false),
         onMapLoaded = { mapLoaded = true },
-        onMapClick = { onMapClick() }
+        onMapClick = { onTap(tapped(clicked = null)) }
     ) {
         MapEffect(Unit) { map -> snapshotter.map = map }
 
@@ -481,27 +541,12 @@ private fun PlacesMap(
 
         Clustering(
             items = markers,
-            // Zooms in until the cluster splits apart, then a level further when its places still
-            // fit: just split, the nearest two can be as little as 44dp apart, their circles
-            // nearly touching, which is hard to tap between
             onClusterClick = { cluster ->
-                val positions = cluster.items.map { it.position }
-                val bounds = LatLngBounds.builder().apply { positions.forEach(::include) }.build()
-                val split = splitZoom(cluster.position, positions, cameraPositionState.position.zoom)
-                val closer = (split + 1).coerceAtMost(MAX_ZOOM)
-                val fits = zoomToFit(
-                    positions,
-                    widthDp = maxWidth.value - (padding.left + padding.right) / density.density,
-                    heightDp = maxHeight.value - (padding.top + padding.bottom) / density.density
-                )
-                val zoom = if (fits >= closer) closer else split
-                scope.launch {
-                    cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(bounds.center, zoom))
-                }
+                onTap(tapped(clicked = cluster))
                 true
             },
             onClusterItemClick = { marker ->
-                onPlaceClick(marker.place)
+                onTap(tapped(clicked = clusters.shown.find { marker in it.items }))
                 true // No default info window; the sheet shows the place
             },
             clusterItemContent = { marker ->
@@ -510,17 +555,18 @@ private fun PlacesMap(
                 RatingMarker(marker.place.averageRating, marker.place.visitCount, marker.selected)
             },
             clusterContent = { cluster -> ClusterBubble(cluster.size) },
-            // A place's image is bigger than its circle (room for the badge and halo), so where
-            // it overlaps a cluster, the cluster sits on top and takes the tap
+            // Where a place's badge or halo reaches a cluster, the cluster sits on top
             clusterContentZIndex = CLUSTER_Z_INDEX,
             // Centered on the place, since they're badges rather than pins
             clusterItemContentAnchor = Offset(0.5f, 0.5f),
             clusterContentAnchor = Offset(0.5f, 0.5f),
             onClusterManager = { manager ->
-                // Group places close enough for their taps to collide, even just two of them
-                // (the library's defaults: 100dp apart, and 4 or more). splitZoom relies on
-                // this distance, so it's set rather than left to the default.
-                manager.algorithm.maxDistanceBetweenClusteredItems = CLUSTER_DISTANCE_DP
+                // Called on every recomposition; setting it copies the manager's places over
+                if (clusteredBy[0] !== manager) {
+                    clusteredBy[0] = manager
+                    manager.algorithm = clusters
+                }
+                // Even just two places group (the library's default is 4)
                 (manager.renderer as? DefaultClusterRenderer<*>)?.minClusterSize = MIN_CLUSTER_SIZE
                 clusterRenderer = manager.renderer
             }
@@ -931,29 +977,33 @@ private fun zoomToFit(positions: List<LatLng>, widthDp: Float, heightDp: Float):
 }
 
 /**
- * The zoom at which a cluster splits apart. Clustering groups, around one place (where the
- * cluster is drawn, [clusterPosition]), every place within half of CLUSTER_DISTANCE_DP of it in
- * each direction, measured at the whole-number zoom. So the cluster splits at the first whole
- * zoom where its farthest place is outside that box. At least one level in, at most the max.
+ * The zoom just past which none of [positions] group: places group within half of
+ * CLUSTER_DISTANCE_DP of each other in each direction (see PlaceClusters), so it's set by the
+ * closest two. Unlimited when two are at one spot.
  */
-private fun splitZoom(clusterPosition: LatLng, positions: List<LatLng>, currentZoom: Float): Float {
-    val farthest = positions.maxOf {
-        maxOf(abs(worldX(it) - worldX(clusterPosition)), abs(worldY(it) - worldY(clusterPosition)))
+private fun zoomToSeparate(positions: List<LatLng>): Double {
+    val closest = positions.indices.minOf { i ->
+        (i + 1 until positions.size).minOfOrNull { j ->
+            maxOf(
+                abs(worldX(positions[i]) - worldX(positions[j])),
+                abs(worldY(positions[i]) - worldY(positions[j]))
+            )
+        } ?: Double.MAX_VALUE
     }
-    val nextLevel = currentZoom.toInt() + 1f
-    // Places at the same spot never split
-    if (farthest <= 0.0) return MAX_ZOOM
-    // Outside the box when farthest > (distance / 256 / 2^z) / 2
-    val zoom = floor(log2(CLUSTER_DISTANCE_DP / (512 * farthest))) + 1
-    return zoom.toFloat().coerceIn(nextLevel, MAX_ZOOM)
+    if (closest <= 0.0) return Double.MAX_VALUE
+    // Apart when closest > (distance / 256 / 2^z) / 2
+    return log2(CLUSTER_DISTANCE_DP / (512 * closest)) + SEPARATE_MARGIN
 }
 
 private const val SINGLE_PLACE_ZOOM = 15f
 private const val MAX_ZOOM = 21f
 // How close places must be on screen to group. Places left apart are more than half this apart
-// (44dp), so a place's image, which takes taps 8dp past its circle for the badge and halo, never
-// reaches a neighbour's circle
-private const val CLUSTER_DISTANCE_DP = 88
+// (38dp), so their 36dp circles never overlap
+private const val CLUSTER_DISTANCE_DP = 76
+// Covers PlaceClusters measuring in whole dp
+private const val SEPARATE_MARGIN = 0.05
+// How far from a marker's center a tap still counts: a standard 48dp touch target
+private val TAP_RADIUS = 24.dp
 private const val MIN_CLUSTER_SIZE = 2
 // Places are at 0
 private const val CLUSTER_Z_INDEX = 1f
@@ -964,7 +1014,7 @@ private const val MAP_COVER_FADE_MS = 200
 private const val MAP_COVER_FALLBACK_MS = 1_500L
 private const val MARKERS_SETTLE_MS = 300L
 private val LIGHT_MAP_PLACEHOLDER = Color(0xFFEEF0F1)
-private val DARK_MAP_PLACEHOLDER = Color(0xFF212121)
+private val DARK_MAP_PLACEHOLDER = Color(0xFF1F2123)
 private val BACK_BUTTON_SIZE = FLOATING_BUTTON_HEIGHT
 private val DRAG_HANDLE_HEIGHT = 24.dp
 // Where the sheet's text starts from either edge

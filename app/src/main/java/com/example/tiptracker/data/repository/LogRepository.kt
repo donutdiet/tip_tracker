@@ -39,6 +39,10 @@ class LogRepository(
     /** Saves an edited [log], keeping its Elo (see [LogDao.updateKeepingElo]) and naming its place. */
     suspend fun updateLog(log: Log) = logDao.updateKeepingElo(log, elo)
 
+    suspend fun getLogCount(): Int = logDao.getLogCount()
+
+    fun observeLogCount(): Flow<Int> = logDao.observeLogCount()
+
     /**
      * The names on the user's logs at [placeId], except [editingLogId] (the log being edited),
      * so a form can say which of them saving will rename.
@@ -56,10 +60,13 @@ class LogRepository(
         return deletedCount
     }
 
-    /** One row per restaurant the user has logged, for history suggestions. */
-    fun getRestaurantHistory(): Flow<List<RestaurantHistory>> =
+    /**
+     * One row per restaurant the user has logged, for history suggestions. Leaves out
+     * [editingLogId] (the log being edited), so its own old name isn't suggested back.
+     */
+    fun getRestaurantHistory(editingLogId: Int? = null): Flow<List<RestaurantHistory>> =
         logDao.getRestaurantVisits()
-            .map(::groupRestaurantHistory)
+            .map { visits -> groupRestaurantHistory(visits.filter { it.id != editingLogId }) }
             .flowOn(Dispatchers.Default)
 
     /** The user's places with their visits, for the map (see groupMapPlaces). */

@@ -93,6 +93,17 @@ fun formatDayLabel(millis: Long, locale: Locale = Locale.getDefault(), now: Long
     }
 }
 
+// How many days ago a moment was: "today", "yesterday", "12 days ago"
+fun formatDaysAgo(millis: Long, now: Long = System.currentTimeMillis()): String {
+    val zone = java.time.ZoneId.systemDefault()
+    fun day(at: Long) = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+    return when (val days = ChronoUnit.DAYS.between(day(millis), day(now))) {
+        0L -> "today"
+        1L -> "yesterday"
+        else -> "$days days ago"
+    }
+}
+
 // yyyy-MM-dd to how long ago it was: "Today", "Yesterday", "3 days ago", "2 weeks ago", ...
 fun formatDateRelative(dateString: String, today: LocalDate = LocalDate.now()): String {
     val date = try {

@@ -12,7 +12,9 @@ import kotlinx.serialization.Serializable
 
     @Serializable data object Paywall : RootKey
 
-    @Serializable data object CustomerCenter : RootKey
+    @Serializable data object Plan : RootKey
+
+    @Serializable data object ChangePlan : RootKey
 
     @Serializable data class LogDetail(val id: Int) : RootKey
 
@@ -27,6 +29,8 @@ import kotlinx.serialization.Serializable
     @Serializable data object RankUnranked : RootKey
 
     @Serializable data object QuickMatch : RootKey
+
+    @Serializable data object Credits : RootKey
 
     @Serializable data object Unranked : RootKey
 

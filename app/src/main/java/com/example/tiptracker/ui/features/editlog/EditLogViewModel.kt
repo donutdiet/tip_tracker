@@ -132,7 +132,7 @@ class EditLogViewModel(
         places = placesRepository,
         location = locationProvider,
         connectionStatus = connectivityRepository.status,
-        history = logsRepository.getRestaurantHistory()
+        history = logsRepository.getRestaurantHistory(editingLogId = logId)
     )
 
     // In-flight lookup of the selected place's coordinates

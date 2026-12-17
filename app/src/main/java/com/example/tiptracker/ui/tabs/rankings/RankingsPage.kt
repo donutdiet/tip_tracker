@@ -90,6 +90,7 @@ import com.example.tiptracker.data.model.RankedVisit
 import com.example.tiptracker.ui.components.EloRecordText
 import com.example.tiptracker.ui.components.ListCard
 import com.example.tiptracker.ui.components.MatchupProgress
+import com.example.tiptracker.ui.features.credits.CreditCost
 import com.example.tiptracker.ui.components.SectionHeader
 import com.example.tiptracker.ui.components.rememberWidestTextWidth
 import com.example.tiptracker.ui.theme.MedalBronze
@@ -116,6 +117,10 @@ import com.example.tiptracker.ui.components.SketchBar
 @Composable
 fun RankingsPage(
     uiState: RankingsUiState,
+    // Whether a Quick match round was closed partway, to go on with
+    canResume: Boolean,
+    // Whether Quick match costs a credit, shown on its button; not for premium users
+    quickMatchCosts: Boolean,
     onLogClick: (Int) -> Unit,
     onRankUnranked: () -> Unit,
     onOpenUnranked: () -> Unit,
@@ -151,7 +156,7 @@ fun RankingsPage(
             uiState.ranked.isEmpty() -> RankingsEmptyState(
                 title = "Nothing ranked yet",
                 text = "Pick the better of two visits to calculate an elo score. " +
-                    "Initial elo scores are based on your ratings." +
+                    "Initial elo scores are based on your ratings. " +
                     "A visit is ranked after ${uiState.matchupsToRank} matchups.",
                 note = "${uiState.unranked.size} ${if (uiState.unranked.size == 1) "visit" else "visits"} ready to rank",
                 action = "Rank your visits",
@@ -163,6 +168,8 @@ fun RankingsPage(
                 // Logs tab's Map button; its menu has the rest
                 QuickMatchButton(
                     unranked = uiState.unranked.size,
+                    canResume = canResume,
+                    showCost = quickMatchCosts && !canResume,
                     onQuickMatch = onQuickMatch,
                     onOpenUnranked = onOpenUnranked,
                     modifier = Modifier
@@ -182,6 +189,8 @@ fun RankingsPage(
 @Composable
 private fun QuickMatchButton(
     unranked: Int,
+    canResume: Boolean,
+    showCost: Boolean,
     onQuickMatch: () -> Unit,
     onOpenUnranked: () -> Unit,
     modifier: Modifier = Modifier
@@ -209,7 +218,12 @@ private fun QuickMatchButton(
                     modifier = Modifier.size(FLOATING_BUTTON_ICON_SIZE)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Quick match", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                Text(
+                    text = if (canResume) "Resume match" else "Quick match",
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1
+                )
+                if (showCost) CreditCost(modifier = Modifier.padding(start = 8.dp))
             }
         },
         trailingButton = {
