@@ -38,13 +38,14 @@ import com.example.tiptracker.ui.theme.TipTrackerTheme
  * @param destructiveIcon colors the icon badge with the error color too; otherwise it is
  *   neutral. Defaults to [destructive]; turn it off when the icon itself isn't a warning
  *   (e.g. a pencil).
+ * @param dismissText null leaves only the confirm button, for a message with nothing to decide.
  */
 @Composable
 fun ConfirmationDialog(
     title: String,
     message: String,
     confirmText: String,
-    dismissText: String,
+    dismissText: String?,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     @DrawableRes icon: Int,
@@ -103,14 +104,16 @@ fun ConfirmationDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    enabled = enabled,
-                    shape = buttonShape,
-                    contentPadding = buttonPadding,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    ButtonLabel(dismissText)
+                if (dismissText != null) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        enabled = enabled,
+                        shape = buttonShape,
+                        contentPadding = buttonPadding,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        ButtonLabel(dismissText)
+                    }
                 }
                 Button(
                     onClick = onConfirm,

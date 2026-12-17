@@ -1,5 +1,6 @@
 package com.example.tiptracker.ui.theme
 
+import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -16,8 +17,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 
@@ -172,7 +175,20 @@ fun TipTrackerTheme(
         }
     }
 
-    CompositionLocalProvider(LocalAppColors provides if (darkTheme) darkAppColors else lightAppColors) {
+    // RevenueCat's paywall and Customer Center go by the phone's dark mode, not the app's setting,
+    // so tell everything inside the theme that the phone matches
+    val phoneConfiguration = LocalConfiguration.current
+    val configuration = remember(phoneConfiguration, darkTheme) {
+        Configuration(phoneConfiguration).apply {
+            val night = if (darkTheme) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalAppColors provides if (darkTheme) darkAppColors else lightAppColors,
+        LocalConfiguration provides configuration
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             shapes = Shapes,

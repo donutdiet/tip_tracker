@@ -19,6 +19,18 @@ import kotlinx.coroutines.launch
 interface PremiumRepository {
     /** Null until known: RevenueCat's cached status loads moments after startup. */
     val isPremium: StateFlow<Boolean?>
+
+    /** What premium comes from, for changing plans. Null until known. */
+    val plan: StateFlow<PremiumPlan?>
+}
+
+/** Both can be true: buying lifetime access doesn't cancel a subscription. */
+data class PremiumPlan(
+    val isLifetime: Boolean,
+    /** The subscription that will renew; null without one, or once it's cancelled. */
+    val renewing: Subscription?
+) {
+    enum class Subscription { Monthly, Yearly, Other }
 }
 
 /** The RevenueCat entitlement every premium product (monthly, yearly, lifetime) grants. */
@@ -32,13 +44,15 @@ const val PREMIUM_ENTITLEMENT_ID = "tip_tracker_pro"
 class RevenueCatPremiumRepository(scope: CoroutineScope) : PremiumRepository {
     private val _isPremium = MutableStateFlow<Boolean?>(null)
     override val isPremium: StateFlow<Boolean?> = _isPremium.asStateFlow()
+    private val _plan = MutableStateFlow<PremiumPlan?>(null)
+    override val plan: StateFlow<PremiumPlan?> = _plan.asStateFlow()
 
     init {
         val purchases = Purchases.sharedInstance
-        purchases.updatedCustomerInfoListener = { info -> _isPremium.value = info.hasPremium() }
+        purchases.updatedCustomerInfoListener = { info -> update(info) }
         scope.launch {
             try {
-                _isPremium.value = purchases.awaitCustomerInfo().hasPremium()
+                update(purchases.awaitCustomerInfo())
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -50,11 +64,29 @@ class RevenueCatPremiumRepository(scope: CoroutineScope) : PremiumRepository {
         }
     }
 
-    private fun CustomerInfo.hasPremium(): Boolean =
-        entitlements[PREMIUM_ENTITLEMENT_ID]?.isActive == true
+    private fun update(info: CustomerInfo) {
+        val entitlement = info.entitlements[PREMIUM_ENTITLEMENT_ID]?.takeIf { it.isActive }
+        _plan.value = PremiumPlan(
+            // Only lifetime access never expires
+            isLifetime = entitlement != null && entitlement.expirationDate == null,
+            renewing = info.subscriptionsByProductIdentifier.values
+                .filter { it.isActive && it.willRenew }
+                .maxByOrNull { it.purchaseDate }
+                // Google Play names the plan separately; RevenueCat's Test Store only has the product
+                ?.let { subscriptionOf(it.productPlanIdentifier ?: it.productIdentifier) }
+        )
+        _isPremium.value = entitlement != null
+    }
+
+    private fun subscriptionOf(planId: String) = when (planId) {
+        "monthly" -> PremiumPlan.Subscription.Monthly
+        "yearly" -> PremiumPlan.Subscription.Yearly
+        else -> PremiumPlan.Subscription.Other
+    }
 }
 
 /** For builds without a RevenueCat key in local.properties (debug only): never premium. */
 class NoBillingPremiumRepository : PremiumRepository {
     override val isPremium: StateFlow<Boolean?> = MutableStateFlow(false)
+    override val plan: StateFlow<PremiumPlan?> = MutableStateFlow(null)
 }

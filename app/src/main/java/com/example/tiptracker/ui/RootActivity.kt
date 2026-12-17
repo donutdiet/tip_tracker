@@ -128,6 +128,12 @@ fun RootActivity() {
             openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
             openPaywall = openPaywall,
             openCustomerCenter = { navigator.openFullscreen(RootKey.CustomerCenter) },
+            openChangePlan = { navigator.openFullscreen(RootKey.ChangePlan) },
+            // Closes the Customer Center under it too, which would still show the old plan
+            onPlanChanged = {
+                navigator.goBack()
+                navigator.goBack()
+            },
             openCredits = { navigator.openFullscreen(RootKey.Credits) },
             // In place of the credits dialog, so closing the paywall goes back to what opened it:
             // the Rankings tab, or Quick match's results with Keep going

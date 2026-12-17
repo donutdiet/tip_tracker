@@ -79,6 +79,8 @@ fun EntryProviderScope<NavKey>.rootEntries(
     isMatchupOpen: () -> Boolean,
     openPaywall: () -> Unit,
     openCustomerCenter: () -> Unit,
+    openChangePlan: () -> Unit,
+    onPlanChanged: () -> Unit,
     openCredits: () -> Unit,
     upgradeFromCredits: () -> Unit,
     snackbarHostState: SnackbarHostState
@@ -96,7 +98,11 @@ fun EntryProviderScope<NavKey>.rootEntries(
     }
 
     entry<RootKey.CustomerCenter> {
-        CustomerCenterRoot(onClose = navigateBack)
+        CustomerCenterRoot(onClose = navigateBack, onChangePlan = openChangePlan)
+    }
+
+    entry<RootKey.ChangePlan> {
+        PaywallRoot(onClose = navigateBack, changingPlan = true, onPurchased = onPlanChanged)
     }
 
     entry<RootKey.LogDetail> { key ->
