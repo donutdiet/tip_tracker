@@ -155,7 +155,7 @@ class MapViewModel(
     // Looks the places up a few at a time; each one found joins the map as soon as it's stored.
     // Offline or without a Places key, they're left off until the map is next opened.
     private suspend fun locate(placeIds: List<String>) {
-        if (placeIds.isEmpty() || !placesRepository.isAvailable) return
+        if (placeIds.isEmpty() || !placesRepository.canLocateSavedPlaces) return
         if (connectivityRepository.status.value != ConnectionStatus.Online) return
 
         locatingCount.value = placeIds.size
@@ -165,7 +165,7 @@ class MapViewModel(
                 launch {
                     permits.withPermit {
                         try {
-                            placesRepository.fetchCoordinates(placeId)?.let { coordinates ->
+                            placesRepository.locateSavedPlace(placeId)?.let { coordinates ->
                                 logsRepository.setPlaceCoordinates(
                                     placeId,
                                     coordinates,

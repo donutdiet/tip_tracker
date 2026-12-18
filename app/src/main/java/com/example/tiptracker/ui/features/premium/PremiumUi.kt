@@ -48,7 +48,7 @@ import org.koin.compose.koinInject
 /** Opens the paywall; provided by RootActivity so any screen can offer an upgrade. */
 val LocalOpenPaywall = staticCompositionLocalOf<() -> Unit> { {} }
 
-/** Whether Google search, "Show address" and the map can be used right now. */
+/** Whether Google search and "Show address" can be used right now. */
 @Composable
 fun collectGoogleAccess(): GoogleAccess {
     val access by koinInject<GoogleAccessRepository>().access.collectAsStateWithLifecycle()

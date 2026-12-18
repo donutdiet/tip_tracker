@@ -126,6 +126,9 @@ import com.google.maps.android.compose.clustering.Clustering
 import com.google.maps.android.compose.clustering.ClusteringMarkerProperties
 import com.google.maps.android.compose.rememberCameraPositionState
 import org.koin.androidx.compose.koinViewModel
+import com.example.tiptracker.data.repository.GoogleAccess
+import com.example.tiptracker.ui.features.premium.LocalOpenPaywall
+import com.example.tiptracker.ui.features.premium.collectGoogleAccess
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
@@ -159,6 +162,9 @@ fun MapRoot(
     viewModel: MapViewModel = koinViewModel()
 ) = BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // The map is free; addresses are Premium after the trial
+    val addressLocked = collectGoogleAccess() == GoogleAccess.Locked
+    val openPaywall = LocalOpenPaywall.current
     val selectedPlace = uiState.selectedPlace
     // Markers are drawn to images, so a change of selection makes new ones to redraw
     val markers = remember(uiState.markers, uiState.selectedPlaceId) {
@@ -227,7 +233,10 @@ fun MapRoot(
                     address = uiState.selectedAddress,
                     isLoadingAddress = uiState.isLoadingAddress,
                     addressFailed = uiState.addressFailed,
-                    onShowAddress = { viewModel.onAction(MapAction.ShowAddress) },
+                    addressLocked = addressLocked,
+                    onShowAddress = if (addressLocked) openPaywall else {
+                        { viewModel.onAction(MapAction.ShowAddress) }
+                    },
                     onSummaryClick = {
                         scope.launch {
                             if (sheetState.currentValue == SheetValue.Expanded) {
@@ -765,6 +774,7 @@ private fun PlaceSheet(
     address: PlaceDetails?,
     isLoadingAddress: Boolean,
     addressFailed: Boolean,
+    addressLocked: Boolean,
     onShowAddress: () -> Unit,
     onSummaryClick: () -> Unit,
     onSummaryMeasured: (heightPx: Int) -> Unit,
@@ -799,6 +809,7 @@ private fun PlaceSheet(
                     details = address,
                     isLoading = isLoadingAddress,
                     failed = addressFailed,
+                    locked = addressLocked,
                     onShow = onShowAddress,
                     modifier = Modifier.padding(horizontal = ROW_INSET)
                 )

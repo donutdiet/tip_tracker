@@ -24,8 +24,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import com.example.tiptracker.data.repository.CreditsRepository
-import com.example.tiptracker.data.repository.GoogleAccess
-import com.example.tiptracker.data.repository.GoogleAccessRepository
 import com.example.tiptracker.data.repository.QuickMatchRepository
 import com.example.tiptracker.ui.features.credits.CreditsChip
 import com.example.tiptracker.ui.features.premium.LocalOpenPaywall
@@ -65,7 +63,6 @@ fun RootActivity() {
     )
     val navigator = remember { Navigator(navigationState) }
     val rootScope = rememberCoroutineScope()
-    val googleAccess = koinInject<GoogleAccessRepository>()
     val credits = koinInject<CreditsRepository>()
     val quickMatch = koinInject<QuickMatchRepository>()
     val openPaywall = { navigator.openFullscreen(RootKey.Paywall) }
@@ -74,11 +71,7 @@ fun RootActivity() {
         tabEntries(
             openLogDetail = { navigator.openFullscreen(RootKey.LogDetail(it)) },
             openLogSaved = { navigator.onLogSaved(it) },
-            // After the trial the map is Premium
-            openMap = {
-                if (googleAccess.access.value == GoogleAccess.Locked) openPaywall()
-                else navigator.openFullscreen(RootKey.Map)
-            },
+            openMap = { navigator.openFullscreen(RootKey.Map) },
             openNewLog = { navigator.switchTab(TabKey.Home) },
             openRankUnranked = { navigator.openFullscreen(RootKey.RankUnranked) },
             openUnranked = { navigator.openFullscreen(RootKey.Unranked) },

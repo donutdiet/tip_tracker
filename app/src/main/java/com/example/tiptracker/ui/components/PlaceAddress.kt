@@ -1,5 +1,10 @@
 package com.example.tiptracker.ui.components
 
+import com.example.tiptracker.ui.theme.PremiumOutlineWidth
+import com.example.tiptracker.ui.theme.PremiumWash
+import com.example.tiptracker.ui.theme.MedalGold
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +26,7 @@ import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.unit.dp
 import com.example.tiptracker.R
 import com.example.tiptracker.data.repository.PlaceDetails
+import com.example.tiptracker.ui.theme.PremiumGoldText
 
 /**
  * A linked place's address. Looking it up is billed, so it's fetched only once the user taps
@@ -38,17 +44,27 @@ fun PlaceAddress(
 ) {
     val address = details?.address
     if (address == null) {
-        val color = if (isLoading) {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        } else {
-            MaterialTheme.colorScheme.primary
+        val color = when {
+            isLoading -> MaterialTheme.colorScheme.onSurfaceVariant
+            locked -> PremiumGoldText
+            else -> MaterialTheme.colorScheme.primary
         }
+        val shape = if (locked) MaterialTheme.shapes.extraSmall else MaterialTheme.shapes.small
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = modifier
-                .clip(MaterialTheme.shapes.small)
+                .clip(shape)
+                .then(
+                    if (locked) {
+                        Modifier
+                            .background(PremiumWash)
+                            .border(PremiumOutlineWidth, MedalGold, shape)
+                    } else {
+                        Modifier
+                    }
+                )
                 .clickable(enabled = !isLoading, role = Role.Button, onClick = onShow)
-                .padding(vertical = 4.dp)
+                .padding(horizontal = if (locked) 10.dp else 0.dp, vertical = if (locked) 6.dp else 4.dp)
         ) {
             Icon(
                 painter = painterResource(if (locked) R.drawable.lock else R.drawable.location),
