@@ -2,6 +2,9 @@ package com.example.tiptracker.ui.theme
 
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 
 val primaryLight = Color(0xFF3A693A)
 val onPrimaryLight = Color(0xFFFFFFFF)
@@ -230,6 +233,19 @@ val MedalBorderWidth = 2.dp
 // minimum: Premium's Upgrade buttons
 val MedalGoldDeep = Color(0xFF91721E)
 const val MedalTint = 0.08f
+
+// Gold text that marks something as Premium, set on [PremiumWash]. The deep gold falls short of
+// 4.5:1 there in light mode, so light mode uses a shade darker; the medal gold reads clearly on
+// dark backgrounds.
+private val PremiumGoldTextLight = Color(0xFF80641A)
+val PremiumGoldText: Color
+    @Composable get() =
+        if (MaterialTheme.colorScheme.background.luminance() < 0.5f) MedalGold else PremiumGoldTextLight
+
+// The Premium cards' faint gold, laid over whatever is behind a Premium label, with a thin gold
+// outline ([PremiumOutlineWidth]) to match the cards' border
+val PremiumWash = MedalGold.copy(alpha = MedalTint)
+val PremiumOutlineWidth = 1.dp
 
 // A newly ranked visit in the Rankings list, like Spotify's charts' new-entry dot; a soft blue so it stays quiet
 val AccentBlue = Color(0xFF7FA7D9)

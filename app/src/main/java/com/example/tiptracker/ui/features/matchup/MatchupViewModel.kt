@@ -1,5 +1,6 @@
 package com.example.tiptracker.ui.features.matchup
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.tiptracker.data.entity.MatchupSource
@@ -7,10 +8,16 @@ import com.example.tiptracker.data.entity.Log
 import com.example.tiptracker.data.entity.LogImage
 import com.example.tiptracker.data.model.MatchupOutcome
 import com.example.tiptracker.data.model.Elo
+import com.example.tiptracker.data.model.Rematch
+import com.example.tiptracker.data.repository.Credits
+import com.example.tiptracker.data.repository.CreditsRepository
 import com.example.tiptracker.data.repository.EloRepository
 import com.example.tiptracker.data.repository.LogImageRepository
 import com.example.tiptracker.data.repository.LogRepository
+import com.example.tiptracker.data.repository.QuickMatchRepository
+import com.example.tiptracker.data.repository.QuickMatchRound
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +29,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
@@ -66,7 +74,8 @@ data class MatchupRecap(
  * Where the log being ranked ended up, and the other visits it moved. When ranking several,
  * [remaining] is how many are left after it. For a Quick match session ([isSession]), instead
  * every visit it moved ([moves], biggest moves first), whether another round of matchups can
- * follow, and whether it ended early for want of pairs ([exhausted]).
+ * follow. Either kind is [exhausted] if it ended early for want of pairs off cooldown; for a
+ * session, [canRematch] is then whether premium users can go on with rematches.
  */
 data class MatchupSummary(
     val name: String = "",
@@ -77,7 +86,8 @@ data class MatchupSummary(
     val isSession: Boolean = false,
     val moves: List<VisitMove> = emptyList(),
     val canKeepGoing: Boolean = false,
-    val exhausted: Boolean = false
+    val exhausted: Boolean = false,
+    val canRematch: Boolean = false
 ) {
     val change: Int get() = score - startScore
 }
@@ -99,6 +109,8 @@ data class MatchupUiState(
     val bottom: MatchupLog? = null,
     val round: Int = 0,
     val rounds: Int = 0,
+    // For a rematch, when the pair was last compared (epoch millis)
+    val lastMatchedAt: Long? = null,
     // The user's answer for the current pair, then once saved, its result
     val picked: MatchupPick? = null,
     val result: MatchupResult? = null,
@@ -106,6 +118,8 @@ data class MatchupUiState(
     val summary: MatchupSummary? = null,
     // Set when there's no log to compare with from the start
     val noOpponents: NoOpponents? = null,
+    // Nothing left to show: the dialog closes
+    val isOver: Boolean = false,
     val errorMessage: String? = null
 )
 
@@ -114,11 +128,17 @@ sealed interface NoOpponents {
 
     data class TooFewLogs(val minLogs: Int) : NoOpponents
 
-    /** Ranking every unranked log, none could be ranked: there are none, or none have opponents now. */
-    data object NothingToRank : NoOpponents
+    /**
+     * Ranking every unranked log, none could be ranked: there are none, or those left have been
+     * matched with every other log too recently ([onCooldown]).
+     */
+    data class NothingToRank(val onCooldown: Boolean) : NoOpponents
 
-    /** Quick match found no pair: every close pair was matched within the last [days] days. */
-    data class NothingToMatch(val days: Int) : NoOpponents
+    /**
+     * Quick match found no pair: every pair was matched within the last [days] days.
+     * [canRematch] is whether premium users can go on with rematches.
+     */
+    data class NothingToMatch(val days: Int, val canRematch: Boolean) : NoOpponents
 }
 
 /**
@@ -141,6 +161,9 @@ sealed interface MatchupAction {
 
     /** From a Quick match session's results, another round of matchups. */
     data object KeepGoing : MatchupAction
+
+    /** With every pair on cooldown, go on with rematches; premium only. */
+    data object Rematch : MatchupAction
 }
 
 /**
@@ -155,7 +178,10 @@ class MatchupViewModel(
     private val logRepository: LogRepository,
     private val imageRepository: LogImageRepository,
     private val eloRepository: EloRepository,
+    private val creditsRepository: CreditsRepository,
+    private val quickMatchRepository: QuickMatchRepository,
     private val elo: Elo,
+    private val savedStateHandle: SavedStateHandle,
     private val random: Random = Random
 ) : ViewModel() {
 
@@ -168,18 +194,24 @@ class MatchupViewModel(
     // Logs still to rank after this one
     private val queue = ArrayDeque<Int>()
     private var rankedAny = false
+    // Ranking several: one was skipped because its opponents are all on cooldown
+    private var skippedOnCooldown = false
     private var startScore = 0
     private val faced = mutableSetOf<Int>()
     private val recaps = mutableListOf<MatchupRecap>()
     // Quick match: the logs in this session so far, and how each one's score moved
     private val inSession = mutableSetOf<Int>()
     private val moves = LinkedHashMap<Int, VisitMove>()
+    // Whether the current few matchups have cost their credit yet
+    private var creditSpent = false
+    // Whether the user chose to go on with rematches
+    private var rematching = false
     private val quickMatch get() = mode == MatchupMode.QuickMatch
 
     // The pair on screen as (top, bottom) log ids; observed so edits made from a visit's page
     // (opened via Details) show on return, and so a pair compared elsewhere meanwhile (say,
     // ranking the same log again from its page) isn't compared twice
-    private data class PairIds(val top: Int, val bottom: Int)
+    private data class PairIds(val top: Int, val bottom: Int, val rematch: Rematch? = null)
     private val pair = MutableStateFlow<PairIds?>(null)
     private val subjectOnTop get() = pair.value?.top == logId
     private data class ObservedPair(val ids: PairIds, val top: MatchupLog?, val bottom: MatchupLog?, val compared: Boolean)
@@ -191,7 +223,7 @@ class MatchupViewModel(
                 when (mode) {
                     is MatchupMode.Calibrate -> queue += mode.logId
                     MatchupMode.RankUnranked -> queue += eloRepository.unrankedIds()
-                    MatchupMode.QuickMatch -> return@launch startQuickRounds()
+                    MatchupMode.QuickMatch -> return@launch openQuickMatch()
                 }
                 startNextLog()
             } catch (e: Exception) {
@@ -206,7 +238,9 @@ class MatchupViewModel(
                     combine(
                         observe(ids.top),
                         observe(ids.bottom),
-                        eloRepository.observeOnCooldown(ids.top, ids.bottom)
+                        // A rematch is on cooldown already; only a newer matchup counts
+                        ids.rematch?.let(eloRepository::observeRematched)
+                            ?: eloRepository.observeOnCooldown(ids.top, ids.bottom)
                     ) { top, bottom, compared -> ObservedPair(ids, top, bottom, compared) }
                 }
                 .collect { (ids, top, bottom, compared) ->
@@ -232,12 +266,77 @@ class MatchupViewModel(
             MatchupAction.KeepGoing -> if (_uiState.value.summary?.canKeepGoing == true) {
                 viewModelScope.launch { startQuickRounds() }
             }
+            MatchupAction.Rematch -> if (canStartRematches()) {
+                rematching = true
+                viewModelScope.launch { startQuickRounds() }
+            }
         }
+    }
+
+    private fun canStartRematches(): Boolean {
+        val offered = with(_uiState.value) {
+            summary?.canRematch == true || (noOpponents as? NoOpponents.NothingToMatch)?.canRematch == true
+        }
+        return offered && creditsRepository.credits.value == Credits.Unlimited
+    }
+
+    // Goes on with a round closed partway, or starts a new one
+    private suspend fun openQuickMatch() {
+        val reopened = savedStateHandle[OPENED] ?: false
+        savedStateHandle[OPENED] = true
+        val unfinished = quickMatchRepository.load()?.takeIf { it.answered < eloRepository.quickMatchRounds }
+        when {
+            unfinished != null -> resumeRound(unfinished)
+            // Android closed the app in the background with this round's results open. Starting
+            // another would cost a credit nobody asked to spend.
+            reopened -> _uiState.update { it.copy(isOver = true) }
+            else -> startQuickRounds()
+        }
+    }
+
+    private suspend fun resumeRound(saved: QuickMatchRound) {
+        rounds = eloRepository.quickMatchRounds
+        creditSpent = true
+        rematching = saved.rematching
+        saved.moves.forEach {
+            moves[it.logId] = VisitMove(it.name, it.before, it.after)
+            inSession += it.logId
+        }
+        _uiState.value = MatchupUiState(round = saved.answered)
+        val unanswered = saved.pair?.takeUnless { isCompared(it) }
+        if (unanswered == null) {
+            nextPair()
+            return
+        }
+        logId = unanswered.logAId
+        inSession += unanswered.logAId
+        inSession += unanswered.logBId
+        val rematch = unanswered.rematchOf?.let { Rematch(unanswered.logAId, unanswered.logBId, it) }
+        showPair(unanswered.logBId, sameRound = false, rematch)
+    }
+
+    // Whether a saved pair was compared after all, e.g. while ranking a log
+    private suspend fun isCompared(pair: QuickMatchRound.Pair): Boolean {
+        val rematchOf = pair.rematchOf ?: return eloRepository.observeOnCooldown(pair.logAId, pair.logBId).first()
+        return eloRepository.observeRematched(Rematch(pair.logAId, pair.logBId, rematchOf)).first()
+    }
+
+    // Keeps the round to go on with if it's closed; [pair] is the one on screen
+    private suspend fun saveRound(answered: Int, pair: QuickMatchRound.Pair? = null) {
+        quickMatchRepository.save(
+            QuickMatchRound(
+                answered = answered,
+                pair = pair,
+                rematching = rematching,
+                moves = moves.map { (id, move) -> QuickMatchRound.Move(id, move.name, move.before, move.after) }
+            )
+        )
     }
 
     // A round of Quick match: the next few pairs, its results adding to the session's
     private suspend fun startQuickRounds() {
         rounds = eloRepository.quickMatchRounds
+        creditSpent = false
         pair.value = null
         _uiState.value = MatchupUiState()
         nextPair()
@@ -250,7 +349,7 @@ class MatchupViewModel(
             val id = queue.removeFirstOrNull()
             if (id == null) {
                 _uiState.update {
-                    MatchupUiState(isLoading = false, noOpponents = NoOpponents.NothingToRank.takeIf { !rankedAny })
+                    MatchupUiState(isLoading = false, noOpponents = NoOpponents.NothingToRank(skippedOnCooldown).takeIf { !rankedAny })
                 }
                 return
             }
@@ -271,6 +370,7 @@ class MatchupViewModel(
             pair.value = null
             _uiState.value = MatchupUiState(subjectId = id, fromLogPage = mode is MatchupMode.Calibrate)
             if (nextPair()) return
+            if (eloRepository.opponentsOnCooldown(id).isNotEmpty()) skippedOnCooldown = true
         }
     }
 
@@ -316,7 +416,7 @@ class MatchupViewModel(
                 }
                 _uiState.update { it.copy(isLoading = false, noOpponents = reason) }
             } else {
-                finish()
+                finish(exhausted = round < rounds)
             }
             return true
         }
@@ -324,19 +424,31 @@ class MatchupViewModel(
         return showPair(opponent.id, sameRound)
     }
 
-    // Quick match: the next pair the repository picks, or the results once the rounds are done or
-    // no pair is left
+    // Quick match: the next pair the repository picks (a rematch if there's no other and the user
+    // chose to go on with them), or the results once the rounds are done or no pair is left
     private suspend fun nextQuickPair(sameRound: Boolean): Boolean {
         val round = _uiState.value.round
         val wanted = sameRound || round < rounds
         val next = if (wanted) eloRepository.quickMatchPair(exclude = inSession, random = random) else null
         if (next == null) {
+            val rematch = if (wanted) eloRepository.rematchPair(exclude = inSession) else null
+            // Unless premium has ended since
+            if (rematch != null && rematching && creditsRepository.credits.value !is Credits.Limited) {
+                logId = rematch.logAId
+                inSession += rematch.logAId
+                inSession += rematch.logBId
+                return showPair(rematch.logBId, sameRound, rematch)
+            }
+            quickMatchRepository.clear()
             if (round == 0 && moves.isEmpty()) {
                 _uiState.update {
-                    it.copy(isLoading = false, noOpponents = NoOpponents.NothingToMatch(eloRepository.pairCooldownDays))
+                    it.copy(
+                        isLoading = false,
+                        noOpponents = NoOpponents.NothingToMatch(eloRepository.pairCooldownDays, canRematch = rematch != null)
+                    )
                 }
             } else {
-                finish(exhausted = wanted)
+                finish(exhausted = wanted, canRematch = rematch != null)
             }
             return true
         }
@@ -348,9 +460,9 @@ class MatchupViewModel(
     }
 
     // Shows [logId] against [opponentId], in random order so position isn't a cue
-    private suspend fun showPair(opponentId: Int, sameRound: Boolean): Boolean {
+    private suspend fun showPair(opponentId: Int, sameRound: Boolean, rematch: Rematch? = null): Boolean {
         val round = _uiState.value.round
-        val ids = if (random.nextBoolean()) PairIds(logId, opponentId) else PairIds(opponentId, logId)
+        val ids = if (random.nextBoolean()) PairIds(logId, opponentId, rematch) else PairIds(opponentId, logId, rematch)
         // Shown straight away; observing the pair then keeps it current
         val top = observe(ids.top).first()
         val bottom = observe(ids.bottom).first()
@@ -366,11 +478,25 @@ class MatchupViewModel(
                 bottom = bottom,
                 round = if (sameRound) round else round + 1,
                 rounds = rounds,
+                lastMatchedAt = rematch?.lastMatchedAt,
                 picked = null,
                 result = null
             )
         }
         pair.value = ids
+        // Closing the dialog right away doesn't stop these
+        if (quickMatch) withContext(NonCancellable) {
+            saveRound(
+                answered = _uiState.value.round - 1,
+                pair = QuickMatchRound.Pair(logId, opponentId, rematch?.lastMatchedAt)
+            )
+            // Seeing the first pair costs the credit; closing and reopening shows the same pair,
+            // so there's no looking for a certain log
+            if (!creditSpent) {
+                creditSpent = true
+                creditsRepository.spend()
+            }
+        }
         return true
     }
 
@@ -407,6 +533,9 @@ class MatchupViewModel(
                 val subject = if (onTop) top else bottom
                 addMove(subject.id, subject.name, subjectScore - subjectChange, subjectScore)
                 addMove(opponent.id, opponent.name, opponentScore - opponentChange, opponentScore)
+                if (quickMatch) {
+                    if (state.round < rounds) saveRound(answered = state.round) else quickMatchRepository.clear()
+                }
                 recaps += MatchupRecap(
                     opponentName = opponent.name,
                     outcome = outcome,
@@ -438,7 +567,7 @@ class MatchupViewModel(
         moves[id] = moves[id]?.copy(name = name, after = after) ?: VisitMove(name, before, after)
     }
 
-    private suspend fun finish(exhausted: Boolean = false) {
+    private suspend fun finish(exhausted: Boolean = false, canRematch: Boolean = false) {
         pair.value = null
         if (quickMatch) {
             _uiState.update {
@@ -451,7 +580,8 @@ class MatchupViewModel(
                         isSession = true,
                         moves = moves.values.sortedByDescending { move -> abs(move.change) },
                         canKeepGoing = !exhausted,
-                        exhausted = exhausted
+                        exhausted = exhausted,
+                        canRematch = canRematch
                     )
                 )
             }
@@ -472,7 +602,8 @@ class MatchupViewModel(
                     startScore = startScore,
                     score = score,
                     recaps = recaps.toList(),
-                    remaining = remaining
+                    remaining = remaining,
+                    exhausted = exhausted
                 )
             )
         }
@@ -491,6 +622,7 @@ class MatchupViewModel(
 
     private companion object {
         // Long enough to see both scores move
+        const val OPENED = "opened"
         const val RESULT_SHOWN_MS = 1_400L
     }
 }

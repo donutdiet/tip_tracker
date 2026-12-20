@@ -38,15 +38,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Switch
 import androidx.compose.ui.semantics.Role
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.Surface
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.tiptracker.ui.components.LabeledSwitch
+import com.example.tiptracker.ui.components.SettingsSection
 import com.example.tiptracker.ui.theme.TipTrackerTheme
 import com.example.tiptracker.utils.LocationPermissionStatus
 import kotlin.math.roundToInt
@@ -132,38 +131,9 @@ fun SettingsPage(
 }
 
 /**
- * A group of settings on a tinted box (the same surface as the linked-place box), under its
- * [title] if it has one.
- */
-@Composable
-private fun SettingsSection(
-    title: String?,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-    content: @Composable ColumnScope.() -> Unit
-) {
-    if (title != null) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 6.dp)
-        )
-    } else {
-        Spacer(modifier = Modifier.height(16.dp))
-    }
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = MaterialTheme.shapes.extraSmall,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(contentPadding), content = content)
-    }
-}
-
-/**
  * The membership card at the top: the crown in the medal gold on a gold-tinted card, set apart from
  * the plain settings below. Free users get the benefits and an Upgrade button (opens the
- * paywall); premium users see it's active, and the card opens the Customer Center.
+ * paywall); premium users see it's active, and the card opens their plan.
  */
 @Composable
 private fun PremiumCard(isPremium: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {

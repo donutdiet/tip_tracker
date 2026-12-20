@@ -1,5 +1,11 @@
 package com.example.tiptracker.ui.components
 
+import com.example.tiptracker.ui.theme.PremiumOutlineWidth
+import com.example.tiptracker.ui.theme.PremiumWash
+import com.example.tiptracker.ui.theme.MedalGold
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +69,7 @@ import com.example.tiptracker.R
 import com.example.tiptracker.data.model.RestaurantHistory
 import com.example.tiptracker.data.repository.PlacePrediction
 import com.example.tiptracker.ui.placesearch.SelectedPlace
+import com.example.tiptracker.ui.theme.PremiumGoldText
 import com.example.tiptracker.ui.theme.TipTrackerTheme
 import com.example.tiptracker.utils.formatDateForDisplay
 import com.example.tiptracker.utils.rememberLocationPermissionPrompt
@@ -199,12 +206,13 @@ fun PlaceSearchField(
                 if (showUpgradeRow) {
                     if (history.isNotEmpty()) HorizontalDivider()
                     DropdownMenuItem(
+                        modifier = Modifier.background(PremiumWash),
                         text = { UpgradeSuggestion() },
                         leadingIcon = {
                             Icon(
                                 painter = painterResource(R.drawable.lock),
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = PremiumGoldText,
                                 modifier = Modifier.size(ICON_SIZE)
                             )
                         },
@@ -303,7 +311,7 @@ private fun UpgradeSuggestion() {
             text = "Search Google Maps",
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
+            color = PremiumGoldText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -371,8 +379,11 @@ private fun SelectedPlaceInfo(
     }
     val iconOffset = if (collapsed) 0.dp else (firstLineHeight - ICON_SIZE) / 2
     val clearOffset = if (collapsed) 0.dp else (firstLineHeight - CLEAR_MIN_HEIGHT) / 2
+    // Locked, the box is a Premium label: the Premium cards' gold wash and outline
+    val premiumLabel = addressLocked && !place.hasDetails
     Surface(
-        color = background,
+        color = if (premiumLabel) PremiumWash.compositeOver(background) else background,
+        border = if (premiumLabel) BorderStroke(PremiumOutlineWidth, MedalGold) else null,
         shape = MaterialTheme.shapes.extraSmall,
         modifier = Modifier
             .fillMaxWidth()
@@ -392,7 +403,7 @@ private fun SelectedPlaceInfo(
                     if (addressLocked && !place.hasDetails) R.drawable.lock else R.drawable.location
                 ),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = if (premiumLabel) PremiumGoldText else MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .offset(y = iconOffset)
                     .size(ICON_SIZE)
@@ -446,10 +457,10 @@ private fun SelectedPlaceInfo(
                             else -> "Show address"
                         },
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (place.isLoading) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.primary
+                        color = when {
+                            place.isLoading -> MaterialTheme.colorScheme.onSurfaceVariant
+                            addressLocked -> PremiumGoldText
+                            else -> MaterialTheme.colorScheme.primary
                         },
                         modifier = Modifier
                             .clip(MaterialTheme.shapes.small)

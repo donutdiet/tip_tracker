@@ -68,7 +68,7 @@ sealed interface PlaceSearchResult {
 /**
  * Google Places calls, all billed. Every call is refused unless [googleAccess] allows Google
  * features (premium, or trial picks left), so nothing billed can slip through a screen that
- * forgot to check.
+ * forgot to check. The one exception is [locateSavedPlace], for the map, which is free.
  */
 class PlacesRepository(
     private val context: Context,
@@ -82,6 +82,9 @@ class PlacesRepository(
 
     /** Google can be called: there's a Places key, and premium or trial picks left. */
     val isAvailable: Boolean get() = client != null && googleAccess.canUseGoogle
+
+    /** Saved places can be put on the map: there's a Places key. Free users included. */
+    val canLocateSavedPlaces: Boolean get() = client != null
 
     // The client, if Google may be called right now
     private val allowedClient: PlacesClient?
@@ -146,8 +149,22 @@ class PlacesRepository(
      * lookup still bills its first 12 autocomplete requests (only later ones are free), but an
      * unended session bills all of them.
      */
-    suspend fun fetchCoordinates(placeId: String, token: AutocompleteSessionToken? = null): Coordinates? {
-        val client = allowedClient ?: return null
+    suspend fun fetchCoordinates(placeId: String, token: AutocompleteSessionToken? = null): Coordinates? =
+        lookUpCoordinates(allowedClient ?: return null, placeId, token)
+
+    /**
+     * Coordinates of a place already saved on a log, for the map, which free users have too.
+     * Free users can only save places from Google during the trial, so their map stops growing
+     * there, and each place is looked up at most once per 30 days (see MapViewModel).
+     */
+    suspend fun locateSavedPlace(placeId: String): Coordinates? =
+        lookUpCoordinates(client ?: return null, placeId, token = null)
+
+    private suspend fun lookUpCoordinates(
+        client: PlacesClient,
+        placeId: String,
+        token: AutocompleteSessionToken?
+    ): Coordinates? {
         val cancellation = CancellationTokenSource()
         return try {
             val request = FetchPlaceRequest.builder(placeId, listOf(Place.Field.LOCATION))

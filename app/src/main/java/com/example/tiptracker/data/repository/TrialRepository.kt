@@ -15,7 +15,7 @@ const val TRIAL_GOOGLE_PICKS = 10
 private const val UPGRADE_BANNER_SNOOZE_MS = 30L * 24 * 60 * 60 * 1000
 
 /**
- * The free trial: Google search, "Show address" and the map stay unlocked until
+ * The free trial: Google search and "Show address" stay unlocked until
  * [TRIAL_GOOGLE_PICKS] logs have been saved with a place picked from Google search. Picks from
  * past logs (which copy a place ID for free) and free-text logs don't count. The count never goes
  * down, so deleting logs doesn't free up trial picks.

@@ -26,7 +26,7 @@ fun SettingsRoot(
     viewModel: SettingsViewModel = koinViewModel(),
     onBack: () -> Unit,
     onOpenPaywall: () -> Unit,
-    onOpenCustomerCenter: () -> Unit
+    onOpenPlan: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val locationPermission = rememberLocationPermissionController(
@@ -58,7 +58,7 @@ fun SettingsRoot(
             onAction = viewModel::onAction,
             locationStatus = locationPermission.status,
             onLocationClick = locationPermission::onClick,
-            onPremiumClick = { if (uiState.isPremium == true) onOpenCustomerCenter() else onOpenPaywall() },
+            onPremiumClick = { if (uiState.isPremium == true) onOpenPlan() else onOpenPaywall() },
             modifier = Modifier
                 .padding(innerPadding)
                 .fillMaxSize()

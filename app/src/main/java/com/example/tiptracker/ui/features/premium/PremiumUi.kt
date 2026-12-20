@@ -48,7 +48,7 @@ import org.koin.compose.koinInject
 /** Opens the paywall; provided by RootActivity so any screen can offer an upgrade. */
 val LocalOpenPaywall = staticCompositionLocalOf<() -> Unit> { {} }
 
-/** Whether Google search, "Show address" and the map can be used right now. */
+/** Whether Google search and "Show address" can be used right now. */
 @Composable
 fun collectGoogleAccess(): GoogleAccess {
     val access by koinInject<GoogleAccessRepository>().access.collectAsStateWithLifecycle()
@@ -57,7 +57,7 @@ fun collectGoogleAccess(): GoogleAccess {
 
 /**
  * The top bar's Premium button: an outlined crown that opens the paywall, or once premium, a
- * filled gold one that opens the plan (Customer Center). Hidden until premium status loads, so
+ * filled gold one that opens the plan. Hidden until premium status loads, so
  * it never shows the wrong one first.
  */
 @Composable

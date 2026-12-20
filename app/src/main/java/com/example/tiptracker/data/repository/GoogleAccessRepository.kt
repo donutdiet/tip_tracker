@@ -6,7 +6,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
-/** Whether the billed Google features (search, "Show address", the map) can be used. */
+/**
+ * Whether the billed Google features (search and "Show address") can be used. The map always
+ * opens, but its pins only come from Google picks, so it stops growing when this locks.
+ */
 sealed interface GoogleAccess {
     /** Premium status or the trial count hasn't loaded yet. Locked until it has. */
     data object Loading : GoogleAccess

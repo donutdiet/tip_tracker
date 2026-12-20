@@ -34,6 +34,8 @@ data class EloConfig(
     val maxWeeklyCredits: Int = 20,
     // The same two logs aren't compared again within this long
     val pairCooldownDays: Int = 30,
+    // Premium users can go past the cooldown once no other pair is left, but not within this long
+    val rematchCooldownHours: Int = 24,
     // A log is ranked after this many matchups (calibration asks for what's missing), or after
     // one with each other log when there are fewer logs than that
     val calibrationMatchups: Int = 3,
