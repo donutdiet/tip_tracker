@@ -86,6 +86,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -625,7 +627,14 @@ private fun PlacesMap(
             },
             clusterItemContent = { marker ->
                 // The selected place draws over everything it overlaps
-                ClusteringMarkerProperties(zIndex = if (marker.selected) SELECTED_Z_INDEX else null)
+                // Better-rated places draw over worse ones they overlap, below groups
+                ClusteringMarkerProperties(
+                    zIndex = if (marker.selected) {
+                        SELECTED_Z_INDEX
+                    } else {
+                        (marker.place.averageRating / 10 * RATED_Z_RANGE).toFloat()
+                    }
+                )
                 RatingMarker(marker.place.averageRating, marker.place.visitCount, marker.selected)
             },
             clusterContent = { cluster -> ClusterBubble(cluster.size) },
@@ -696,21 +705,33 @@ private fun RatingMarker(rating: Double, logCount: Int, selected: Boolean) {
                         )
                     }
                 }
-                .shadow(3.dp, CircleShape)
-                .background(Color.White, CircleShape)
-                .padding(2.dp)
                 .background(ratingColor, CircleShape)
+                // A darker edge in its own color, so overlapping markers stay apart
+                .border(MARKER_OUTLINE_WIDTH, ratingColor.outlined(), CircleShape)
         ) {
+            // White on yellow is faint, so a soft shadow lifts it there, keeping it white like the
+            // other colors' text
+            val density = LocalDensity.current.density
+            val shadow = if (rating > 5.0 && rating < 8.0) {
+                Shadow(
+                    color = Color.Black.copy(alpha = YELLOW_TEXT_SHADOW_ALPHA),
+                    offset = Offset(0f, 1f * density),
+                    blurRadius = 3f * density
+                )
+            } else {
+                null
+            }
             Text(
                 text = String.format(currentLocale(), "%.1f", rating),
                 color = ratingText,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.copy(shadow = shadow),
                 fontWeight = FontWeight.Bold
             )
         }
         if (logCount > 1) {
             LogCountBadge(
                 count = logCount,
+                outline = ratingColor.outlined(),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = BADGE_OVERHANG, y = -BADGE_OVERHANG)
@@ -721,14 +742,14 @@ private fun RatingMarker(rating: Double, logCount: Int, selected: Boolean) {
 
 /** How many logs a place has: dark, so it doesn't read as a rating color. */
 @Composable
-private fun LogCountBadge(count: Int, modifier: Modifier = Modifier) {
+private fun LogCountBadge(count: Int, outline: Color, modifier: Modifier = Modifier) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
-            .background(Color.White, CircleShape)
-            .padding(1.5.dp)
             .background(MARKER_DARK, CircleShape)
+            // Edged like its marker, so it still stands apart from the circle under it
+            .border(MARKER_OUTLINE_WIDTH, outline, CircleShape)
             .padding(horizontal = 4.dp)
     ) {
         Text(
@@ -751,12 +772,17 @@ private const val HALO_ALPHA = 0.4f
 private val BADGE_OVERHANG = 6.dp
 
 private val MARKER_DARK = Color(0xFF202124)
+private val MARKER_OUTLINE_WIDTH = 1.5.dp
+private const val YELLOW_TEXT_SHADOW_ALPHA = 0.45f
+// How much darker a marker's outline is than its rating color
+private const val MARKER_OUTLINE_DARKEN = 0.35f
 
-// Red at 5 or below, yellow below 8, green from 8 (ratings are 0-10). Yellow takes dark text,
-// which reads better on it than white.
+private fun Color.outlined() = lerp(this, Color.Black, MARKER_OUTLINE_DARKEN)
+
+// Red at 5 or below, yellow below 8, green from 8 (ratings are 0-10), all with white text
 private fun ratingColors(rating: Double): Pair<Color, Color> = when {
     rating <= 5.0 -> Color(0xFFD93025) to Color.White
-    rating < 8.0 -> Color(0xFFF9AB00) to MARKER_DARK
+    rating < 8.0 -> Color(0xFFF9AB00) to Color.White
     else -> Color(0xFF1E8E3E) to Color.White
 }
 
@@ -1225,6 +1251,8 @@ private val TAP_RADIUS = 24.dp
 private const val MIN_CLUSTER_SIZE = 2
 // Places are at 0
 private const val CLUSTER_Z_INDEX = 1f
+// Places stack by rating within 0 up to this, under groups (CLUSTER_Z_INDEX)
+private const val RATED_Z_RANGE = 0.9
 private const val SELECTED_Z_INDEX = 2f
 private val EDGE_PADDING = 64.dp
 // Roughly the land color of each map style, shown until the map is created
