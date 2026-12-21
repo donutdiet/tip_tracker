@@ -452,21 +452,36 @@ private fun PlacesMap(
     val lastTouch = remember { arrayOfNulls<Offset>(1) }
 
     // The marker or cluster a tap was for. The map takes taps for a marker from about three times
-    // its size, over its neighbours, so this picks the nearest to the finger within a normal
-    // touch target, or null for the map itself. Without a touch (a screen reader's click), it's
-    // [clicked], the one the map reports.
+    // its size, over its neighbours, so this works it out: on a drawn circle, the one drawn on top
+    // there (where markers overlap, the one the finger can see); otherwise the nearest to the
+    // finger within a normal touch target, or null for the map itself. Without a touch (a screen
+    // reader's click), it's [clicked], the one the map reports.
     fun tapped(clicked: Cluster<PlaceMarker>?): Cluster<PlaceMarker>? {
         val touch = lastTouch[0] ?: return clicked
         lastTouch[0] = null
         val projection = cameraPositionState.projection ?: return clicked
-        return clusters.shown
+        val near = clusters.shown
             .map { cluster ->
                 val point = projection.toScreenLocation(cluster.position)
                 cluster to (Offset(point.x.toFloat(), point.y.toFloat()) - touch).getDistance()
             }
             .filter { (_, distance) -> distance <= with(density) { TAP_RADIUS.toPx() } }
-            .minByOrNull { (_, distance) -> distance }
+        val grouped = { cluster: Cluster<PlaceMarker> -> cluster.size >= MIN_CLUSTER_SIZE }
+        val onCircle = near.filter { (cluster, distance) ->
+            val size = if (grouped(cluster)) CLUSTER_BUBBLE_SIZE else MARKER_SIZE
+            distance <= with(density) { size.toPx() } / 2
+        }
+        // The same order they're drawn in (see the z-indexes below)
+        return onCircle
+            .maxWithOrNull(
+                compareBy<Pair<Cluster<PlaceMarker>, Float>>(
+                    { (cluster, _) -> !grouped(cluster) && cluster.items.first().selected },
+                    { (cluster, _) -> grouped(cluster) },
+                    { (cluster, _) -> cluster.items.first().place.averageRating }
+                )
+            )
             ?.first
+            ?: near.minByOrNull { (_, distance) -> distance }?.first
     }
 
     // Zooms in just until every place in the cluster stands on its own, or as far as they all
@@ -763,6 +778,7 @@ private fun LogCountBadge(count: Int, outline: Color, modifier: Modifier = Modif
 }
 
 private val MARKER_SIZE = 36.dp
+private val CLUSTER_BUBBLE_SIZE = 40.dp
 // Space around a marker's circle for its badge to overhang, and its halo when selected
 private val MARKER_BADGE_ROOM = 8.dp
 // How far the selected halo reaches past the circle (within MARKER_BADGE_ROOM), and how solid
@@ -792,7 +808,7 @@ private fun ClusterBubble(count: Int) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(40.dp)
+            .size(CLUSTER_BUBBLE_SIZE)
             .shadow(3.dp, CircleShape)
             .background(Color.White, CircleShape)
             .border(2.dp, MARKER_DARK, CircleShape)
