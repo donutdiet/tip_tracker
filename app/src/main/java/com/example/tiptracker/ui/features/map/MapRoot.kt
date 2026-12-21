@@ -153,7 +153,7 @@ private class PlaceMarker(val place: MapPlace, val selected: Boolean) : ClusterI
 /**
  * Full-screen map of the user's linked places. Tapping a marker centers the map on it and slides
  * up a sheet summarizing the place; dragging the sheet up lists its visits, and tapping a visit
- * opens it.
+ * opens it. With nothing selected, the sheet lists the visits with no location linked instead.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -164,6 +164,7 @@ fun MapRoot(
 ) = BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val deviceLocation by viewModel.deviceLocation.collectAsStateWithLifecycle()
+    val unlinkedVisits by viewModel.unlinkedVisits.collectAsStateWithLifecycle()
     // The map is free; addresses are Premium after the trial
     val addressLocked = collectGoogleAccess() == GoogleAccess.Locked
     val openPaywall = LocalOpenPaywall.current
@@ -190,8 +191,10 @@ fun MapRoot(
     val sheetMaxHeight = maxHeight * SHEET_MAX_HEIGHT_FRACTION
     val scope = rememberCoroutineScope()
     val snapshotter = remember { MapSnapshotter() }
-    // Hidden until something on the map is selected, then partly or fully open
+    // Partly open on the visits with no location linked, if there are any. Selecting a place
+    // swaps in that place; without either, it's hidden.
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    val showsUnlinked = selectedPlace == null && unlinkedVisits.isNotEmpty()
     val density = LocalDensity.current
     var summaryHeightPx by rememberSaveable { mutableIntStateOf(0) }
     val summaryHeight = with(density) { summaryHeightPx.toDp() }
@@ -200,8 +203,8 @@ fun MapRoot(
     val peekHeight = DRAG_HANDLE_HEIGHT + summaryHeight + navigationBarHeight
 
     // The sheet follows the selection, and swiping it away clears the selection
-    LaunchedEffect(selectedPlace != null) {
-        if (selectedPlace == null) {
+    LaunchedEffect(selectedPlace != null, unlinkedVisits.isNotEmpty()) {
+        if (selectedPlace == null && unlinkedVisits.isEmpty()) {
             sheetState.hide()
         } else if (sheetState.targetValue == SheetValue.Hidden) {
             // Only when it's hidden or hiding: on returning to the page it's as it was left
@@ -213,7 +216,7 @@ fun MapRoot(
             if (value == SheetValue.Hidden) viewModel.onAction(MapAction.SelectPlace(null))
         }
     }
-    BackHandler(enabled = selectedPlace != null) {
+    BackHandler(enabled = selectedPlace != null || sheetState.currentValue == SheetValue.Expanded) {
         if (sheetState.currentValue == SheetValue.Expanded) {
             scope.launch { sheetState.partialExpand() }
         } else {
@@ -228,7 +231,32 @@ fun MapRoot(
         sheetContainerColor = MaterialTheme.colorScheme.background,
         sheetDragHandle = { DragHandle() },
         sheetContent = {
-            sheetPlace?.let { place ->
+            // Pictures the map first, to show while it's rebuilt on return
+            val openLog = { logId: Int ->
+                snapshotter.take { snapshot ->
+                    viewModel.mapSnapshot = snapshot
+                    onLogClick(logId)
+                }
+            }
+            val toggleSheet = {
+                scope.launch {
+                    if (sheetState.currentValue == SheetValue.Expanded) {
+                        sheetState.partialExpand()
+                    } else {
+                        sheetState.expand()
+                    }
+                }
+                Unit
+            }
+            if (showsUnlinked) {
+                UnlinkedSheet(
+                    visits = unlinkedVisits,
+                    onSummaryClick = toggleSheet,
+                    onSummaryMeasured = { summaryHeightPx = it },
+                    onLogClick = openLog,
+                    modifier = Modifier.heightIn(max = sheetMaxHeight)
+                )
+            } else sheetPlace?.let { place ->
                 PlaceSheet(
                     place = place,
                     visits = sheetVisits,
@@ -239,23 +267,9 @@ fun MapRoot(
                     onShowAddress = if (addressLocked) openPaywall else {
                         { viewModel.onAction(MapAction.ShowAddress) }
                     },
-                    onSummaryClick = {
-                        scope.launch {
-                            if (sheetState.currentValue == SheetValue.Expanded) {
-                                sheetState.partialExpand()
-                            } else {
-                                sheetState.expand()
-                            }
-                        }
-                    },
+                    onSummaryClick = toggleSheet,
                     onSummaryMeasured = { summaryHeightPx = it },
-                    // Pictures the map first, to show while it's rebuilt on return
-                    onLogClick = { logId ->
-                        snapshotter.take { snapshot ->
-                            viewModel.mapSnapshot = snapshot
-                            onLogClick(logId)
-                        }
-                    },
+                    onLogClick = openLog,
                     // Leaves some map showing above it
                     modifier = Modifier.heightIn(max = sheetMaxHeight)
                 )
@@ -286,7 +300,7 @@ fun MapRoot(
                     selectedPosition = markers.find { it.selected }?.position,
                     deviceLocation = deviceLocation?.let { LatLng(it.latitude, it.longitude) },
                     // Google's logo and the centering keep clear of the sheet
-                    bottomInset = if (selectedPlace != null) peekHeight else navigationBarHeight,
+                    bottomInset = if (sheetState.targetValue != SheetValue.Hidden) peekHeight else navigationBarHeight,
                     onPlaceClick = { viewModel.onAction(MapAction.SelectPlace(it.placeId)) },
                     onMapClick = { viewModel.onAction(MapAction.SelectPlace(null)) }
                 )
@@ -381,6 +395,8 @@ private fun PlacesMap(
         )
     }
     var appliedPadding by remember { mutableStateOf<MapPadding?>(null) }
+    // Back from a visit, with the map as it was left: only then is there a picture of it
+    val returning = remember { snapshot != null }
     // Where the camera pointed as the map opened, kept while the padding settles
     var openingTarget by remember { mutableStateOf<LatLng?>(null) }
     // The place the camera last glided to; saved, so returning to the page doesn't glide again
@@ -535,9 +551,12 @@ private fun PlacesMap(
         // center of the padding (the initial framing, or the camera saved on leaving the page),
         // while the padding settles (the sheet measures itself after the map is built), so the
         // target is put back after each change.
+        // Freshly opened and untouched, though, the places are framed again in the room left
+        // (the sheet of visits with no location linked can slide up as the map opens).
         MapEffect(padding, selectedPosition) { map ->
             if (appliedPadding != padding) {
-                val target = if (mapShown) {
+                val reframe = !returning && !userMovedMap && selectedPosition == null && markers.isNotEmpty()
+                val target = if (mapShown || reframe) {
                     null
                 } else {
                     openingTarget ?: map.cameraPosition.target.also { openingTarget = it }
@@ -545,6 +564,18 @@ private fun PlacesMap(
                 map.setPadding(padding.left, padding.top, padding.right, padding.bottom)
                 target?.let { map.moveCamera(CameraUpdateFactory.newLatLng(it)) }
                 appliedPadding = padding
+                if (reframe) {
+                    val frame = openingFrame(markers, deviceLocation, maxWidth.value)
+                    framed = frame.toSet()
+                    framing(
+                        frame,
+                        widthDp = maxWidth.value - (padding.left + padding.right) / density.density,
+                        heightDp = maxHeight.value - (padding.top + padding.bottom) / density.density
+                    )?.let { position ->
+                        val update = CameraUpdateFactory.newCameraPosition(position)
+                        if (mapShown) cameraPositionState.animate(update) else map.moveCamera(update)
+                    }
+                }
             }
             // Glides to a newly selected place, keeping the zoom. Marked done only once there:
             // the sheet sliding up changes the padding, which restarts this mid-glide
@@ -829,6 +860,58 @@ private fun PlaceSheet(
     }
 }
 
+/**
+ * The visits with no location linked (typed in, not picked from Google Maps), which the map
+ * can't show: a summary, then the visits, newest first, each with its restaurant's name.
+ */
+@Composable
+private fun UnlinkedSheet(
+    visits: List<Log>,
+    onSummaryClick: () -> Unit,
+    onSummaryMeasured: (heightPx: Int) -> Unit,
+    onLogClick: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onSizeChanged { onSummaryMeasured(it.height) }
+                .clickable(onClick = onSummaryClick)
+                .padding(start = SHEET_INSET, end = SHEET_INSET, bottom = 16.dp)
+        ) {
+            // What's missing, then why
+            Text(
+                text = "${if (visits.size == 1) "1 visit" else "${visits.size} visits"} not on the map",
+                style = MaterialTheme.typography.headlineSmall
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "No location linked",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant,
+            modifier = Modifier.padding(horizontal = SHEET_INSET)
+        )
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(
+                start = SHEET_INSET - ROW_INSET,
+                end = SHEET_INSET - ROW_INSET,
+                top = 8.dp,
+                bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            )
+        ) {
+            items(visits, key = { it.id }) { log ->
+                VisitRow(log = log, onClick = { onLogClick(log.id) }, showName = true)
+            }
+        }
+    }
+}
+
 /** The place's name, when the user was last there, and their habits there. */
 @Composable
 private fun PlaceSummary(place: MapPlace, modifier: Modifier = Modifier) {
@@ -875,37 +958,46 @@ private fun PlaceSummary(place: MapPlace, modifier: Modifier = Modifier) {
 }
 
 /**
- * One visit, a card like a log in the Logs tab, on one line since the place is already known:
- * when, its tip, party size and rating, then the total.
+ * One visit, a card like a log in the Logs tab, on one line when the place is already known:
+ * when, its tip, party size and rating, then the total. With [showName], the restaurant's name
+ * goes above, when it has one.
  */
 @Composable
-private fun VisitRow(log: Log, onClick: () -> Unit) {
+private fun VisitRow(log: Log, onClick: () -> Unit, showName: Boolean = false) {
     ListCard(onClick = onClick) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 12.dp)
-        ) {
-            Text(
-                text = formatDateNumeric(log.date),
-                // Equal-width digits, so every date is the same width and the stats line up
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            // Weighted, so it's measured last: the total always gets its full width
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                VisitStat(R.drawable.hand_meal, "${log.tipPercent.roundToInt()}%")
-                VisitStat(R.drawable.person, "${log.partySize}")
-                VisitStat(R.drawable.star, String.format(currentLocale(), "%.1f", log.rating))
+        Column(modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 12.dp)) {
+            if (showName && log.restaurantName.isNotBlank()) {
+                Text(
+                    text = log.restaurantName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
             }
-            Text(
-                text = formatMoney(log.total),
-                style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = formatDateNumeric(log.date),
+                    // Equal-width digits, so every date is the same width and the stats line up
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                // Weighted, so it's measured last: the total always gets its full width
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    VisitStat(R.drawable.hand_meal, "${log.tipPercent.roundToInt()}%")
+                    VisitStat(R.drawable.person, "${log.partySize}")
+                    VisitStat(R.drawable.star, String.format(currentLocale(), "%.1f", log.rating))
+                }
+                Text(
+                    text = formatMoney(log.total),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
     }
 }

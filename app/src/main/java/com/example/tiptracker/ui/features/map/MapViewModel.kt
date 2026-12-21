@@ -126,6 +126,10 @@ class MapViewModel(
      * Roughly where the phone is, so the map can open on the user's places nearby. Only with the
      * location permission search already asked for; null without it or a fix in time.
      */
+    /** Visits with no Google Maps place, newest first, for the sheet shown when nothing's selected. */
+    val unlinkedVisits: StateFlow<List<Log>> = logsRepository.observeUnlinkedLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _deviceLocation = MutableStateFlow<Coordinates?>(null)
     val deviceLocation: StateFlow<Coordinates?> = _deviceLocation.asStateFlow()
 

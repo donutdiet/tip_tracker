@@ -66,6 +66,10 @@ interface LogDao {
     @Query("SELECT * FROM log WHERE place_id = :placeId ORDER BY date DESC, id DESC")
     fun observeLogsAtPlace(placeId: String): Flow<List<Log>>
 
+    // Visits with no Google Maps place, so not on the map
+    @Query("SELECT * FROM log WHERE place_id IS NULL ORDER BY date DESC, id DESC")
+    fun observeUnlinkedLogs(): Flow<List<Log>>
+
     // Gives every log at a place the coordinates, unless it already has newer ones (an edited
     // log's older lookup never replaces a fresh one)
     @Query("""
