@@ -862,10 +862,10 @@ private fun MapStatus(uiState: MapUiState, isOffline: Boolean, modifier: Modifie
         uiState.isLoading -> null
         uiState.places.isEmpty() ->
             "No linked places yet. Pick a restaurant from the suggestions when logging to see it here."
-        uiState.locatingCount > 0 -> "Finding ${places(uiState.locatingCount)}…"
+        uiState.locatingCount > 0 -> "Locating ${places(uiState.locatingCount)}…"
         // Short enough to fit between the buttons on a 360dp screen
         uiState.unlocatedCount > 0 && isOffline -> "Offline · ${places(uiState.unlocatedCount)} can't load"
-        uiState.unlocatedCount > 0 -> "Couldn't find ${places(uiState.unlocatedCount)}"
+        uiState.unlocatedCount > 0 -> "${places(uiState.unlocatedCount)} didn't load"
         else -> null
     } ?: return
     // Styled like the back button beside it: same surface, shadow and height
