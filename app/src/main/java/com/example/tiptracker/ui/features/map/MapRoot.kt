@@ -52,11 +52,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
@@ -165,6 +168,8 @@ fun MapRoot(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val deviceLocation by viewModel.deviceLocation.collectAsStateWithLifecycle()
     val unlinkedVisits by viewModel.unlinkedVisits.collectAsStateWithLifecycle()
+    val groupPins by viewModel.groupPins.collectAsStateWithLifecycle()
+    val isOffline by viewModel.isOffline.collectAsStateWithLifecycle()
     // The map is free; addresses are Premium after the trial
     val addressLocked = collectGoogleAccess() == GoogleAccess.Locked
     val openPaywall = LocalOpenPaywall.current
@@ -299,6 +304,7 @@ fun MapRoot(
                     onShown = { viewModel.mapSnapshot = null },
                     selectedPosition = markers.find { it.selected }?.position,
                     deviceLocation = deviceLocation?.let { LatLng(it.latitude, it.longitude) },
+                    groupPins = groupPins,
                     // Google's logo and the centering keep clear of the sheet
                     bottomInset = if (sheetState.targetValue != SheetValue.Hidden) peekHeight else navigationBarHeight,
                     onPlaceClick = { viewModel.onAction(MapAction.SelectPlace(it.placeId)) },
@@ -326,12 +332,22 @@ fun MapRoot(
                 }
             }
 
+            MapOptions(
+                groupPins = groupPins,
+                onGroupPinsChange = { viewModel.onAction(MapAction.GroupPins(it)) },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(12.dp)
+            )
+
             MapStatus(
                 uiState = uiState,
+                isOffline = isOffline,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    // Centered, but clear of the back button on either side
+                    // Centered, between the back and options buttons
                     .padding(top = 12.dp, start = STATUS_SIDE_INSET, end = STATUS_SIDE_INSET)
             )
         }
@@ -370,6 +386,8 @@ private fun PlacesMap(
     selectedPosition: LatLng?,
     // Where the phone is, if known: the map opens on the user's places nearby
     deviceLocation: LatLng?,
+    // Off, every place gets its own pin, however close
+    groupPins: Boolean,
     bottomInset: Dp,
     onPlaceClick: (MapPlace) -> Unit,
     onMapClick: () -> Unit
@@ -382,14 +400,14 @@ private fun PlacesMap(
     }
     val density = LocalDensity.current
     val edgePadding = with(density) { EDGE_PADDING.roundToPx() }
-    // Keeps Google's logo and the centering clear of the status bar and whatever covers the
-    // bottom (the navigation bar, or the place sheet)
+    // Keeps Google's logo and the centering clear of the status bar and buttons along the top,
+    // and whatever covers the bottom (the navigation bar, or the sheet)
     val systemBars = WindowInsets.systemBars.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val padding = with(density) {
         MapPadding(
             left = systemBars.calculateLeftPadding(layoutDirection).roundToPx(),
-            top = systemBars.calculateTopPadding().roundToPx(),
+            top = (systemBars.calculateTopPadding() + TOP_CONTROLS_HEIGHT).roundToPx(),
             right = systemBars.calculateRightPadding(layoutDirection).roundToPx(),
             bottom = bottomInset.roundToPx()
         )
@@ -418,7 +436,15 @@ private fun PlacesMap(
             .collect { renderer.setAnimation(true) }
     }
     val clusteredBy = remember { arrayOfNulls<ClusterManager<PlaceMarker>>(1) }
-    val clusters = remember { PlaceClusters<PlaceMarker>(CLUSTER_DISTANCE_DP) }
+    val clusters = remember { PlaceClusters<PlaceMarker>(if (groupPins) CLUSTER_DISTANCE_DP else 0) }
+    // A distance of 0 only groups places at the very same spot
+    LaunchedEffect(groupPins) {
+        val distance = if (groupPins) CLUSTER_DISTANCE_DP else 0
+        if (clusters.distanceDp != distance) {
+            clusters.distanceDp = distance
+            clusteredBy[0]?.cluster()
+        }
+    }
     // Where the latest touch began, for telling which marker was meant. Not state: nothing
     // is drawn from it.
     val lastTouch = remember { arrayOfNulls<Offset>(1) }
@@ -754,15 +780,50 @@ private fun ClusterBubble(count: Int) {
     }
 }
 
+/** The map's options, behind a button like the back button: for now, grouping nearby pins. */
+@Composable
+private fun MapOptions(groupPins: Boolean, onGroupPinsChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        Surface(
+            onClick = { expanded = true },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.floating,
+            shadowElevation = FLOATING_BUTTON_ELEVATION,
+            modifier = Modifier.size(BACK_BUTTON_SIZE)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(R.drawable.layers),
+                    contentDescription = "Map options",
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("Group nearby pins") },
+                onClick = { onGroupPinsChange(!groupPins) },
+                trailingIcon = {
+                    // The whole row toggles it, so the switch itself is only for show
+                    Switch(checked = groupPins, onCheckedChange = null)
+                }
+            )
+        }
+    }
+}
+
 /** What the map is doing, when some places aren't on it. */
 @Composable
-private fun MapStatus(uiState: MapUiState, modifier: Modifier = Modifier) {
+private fun MapStatus(uiState: MapUiState, isOffline: Boolean, modifier: Modifier = Modifier) {
     val text = when {
         uiState.isLoading -> null
         uiState.places.isEmpty() ->
             "No linked places yet. Pick a restaurant from the suggestions when logging to see it here."
         uiState.locatingCount > 0 -> "Finding ${places(uiState.locatingCount)}…"
-        uiState.unlocatedCount > 0 -> "${places(uiState.unlocatedCount)} can't be shown right now"
+        // Short enough to fit between the buttons on a 360dp screen
+        uiState.unlocatedCount > 0 && isOffline -> "Offline · ${places(uiState.unlocatedCount)} can't load"
+        uiState.unlocatedCount > 0 -> "Couldn't find ${places(uiState.unlocatedCount)}"
         else -> null
     } ?: return
     // Styled like the back button beside it: same surface, shadow and height
@@ -1182,3 +1243,5 @@ private val ROW_INSET = 8.dp
 private const val SHEET_MAX_HEIGHT_FRACTION = 0.85f
 // The back button plus its margin, so the centered status chip never runs under it
 private val STATUS_SIDE_INSET = 68.dp
+// The row of buttons along the top, below the status bar, that the map keeps places clear of
+private val TOP_CONTROLS_HEIGHT = BACK_BUTTON_SIZE + 12.dp

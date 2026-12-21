@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
  * together, so at zoom 14.9 it grouped items nearly twice as far apart as at 14. Here the
  * distance shrinks to make up for that, so it's the same on screen at every zoom.
  */
-class PlaceClusters<T : ClusterItem>(private val distanceDp: Int) : NonHierarchicalDistanceBasedAlgorithm<T>() {
+class PlaceClusters<T : ClusterItem>(var distanceDp: Int) : NonHierarchicalDistanceBasedAlgorithm<T>() {
 
     /** The latest groups, including places on their own (groups of one). */
     @Volatile

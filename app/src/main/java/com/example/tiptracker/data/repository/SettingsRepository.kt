@@ -26,6 +26,13 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { it[SettingsKeys.LOCATION_PERMISSION_ASKED] = true }
     }
 
+    val mapGroupPins: Flow<Boolean> = context.dataStore.data
+        .map { it[SettingsKeys.MAP_GROUP_PINS] ?: true }
+
+    suspend fun saveMapGroupPins(enabled: Boolean) {
+        context.dataStore.edit { it[SettingsKeys.MAP_GROUP_PINS] = enabled }
+    }
+
     suspend fun saveDarkMode(enabled: Boolean) {
         context.dataStore.edit { it[SettingsKeys.DARK_MODE] = enabled }
     }

@@ -17,6 +17,7 @@ import com.example.tiptracker.data.repository.ConnectivityRepository
 import com.example.tiptracker.data.repository.LogRepository
 import com.example.tiptracker.data.repository.PlaceDetails
 import com.example.tiptracker.data.repository.PlacesRepository
+import com.example.tiptracker.data.repository.SettingsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +63,7 @@ data class MapUiState(
 sealed interface MapAction {
     data class SelectPlace(val placeId: String?) : MapAction
     data object ShowAddress : MapAction
+    data class GroupPins(val enabled: Boolean) : MapAction
 }
 
 /**
@@ -74,7 +76,8 @@ class MapViewModel(
     private val logsRepository: LogRepository,
     private val placesRepository: PlacesRepository,
     private val connectivityRepository: ConnectivityRepository,
-    private val locationProvider: LocationProvider
+    private val locationProvider: LocationProvider,
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
     /**
@@ -122,14 +125,23 @@ class MapViewModel(
         initialValue = MapUiState()
     )
 
-    /**
-     * Roughly where the phone is, so the map can open on the user's places nearby. Only with the
-     * location permission search already asked for; null without it or a fix in time.
-     */
     /** Visits with no Google Maps place, newest first, for the sheet shown when nothing's selected. */
     val unlinkedVisits: StateFlow<List<Log>> = logsRepository.observeUnlinkedLogs()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    /** Whether nearby pins group into numbered bubbles, as the user last set it. */
+    val groupPins: StateFlow<Boolean> = settingsRepository.mapGroupPins
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    /** Offline, places without coordinates can't be looked up, which the map's notice says. */
+    val isOffline: StateFlow<Boolean> = connectivityRepository.status
+        .map { it != ConnectionStatus.Online }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /**
+     * Roughly where the phone is, so the map can open on the user's places nearby. Only with the
+     * location permission search already asked for; null without it or a fix in time.
+     */
     private val _deviceLocation = MutableStateFlow<Coordinates?>(null)
     val deviceLocation: StateFlow<Coordinates?> = _deviceLocation.asStateFlow()
 
@@ -152,6 +164,9 @@ class MapViewModel(
         when (action) {
             is MapAction.SelectPlace -> selectedPlaceId.value = action.placeId
             MapAction.ShowAddress -> showAddress()
+            is MapAction.GroupPins -> viewModelScope.launch {
+                settingsRepository.saveMapGroupPins(action.enabled)
+            }
         }
     }
 
