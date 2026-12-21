@@ -92,7 +92,11 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
@@ -346,6 +350,7 @@ fun MapRoot(
             MapStatus(
                 uiState = uiState,
                 isOffline = isOffline,
+                onRetry = { viewModel.onAction(MapAction.RetryLocating) },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
@@ -857,7 +862,15 @@ private fun MapOptions(groupPins: Boolean, onGroupPinsChange: (Boolean) -> Unit,
 
 /** What the map is doing, when some places aren't on it. */
 @Composable
-private fun MapStatus(uiState: MapUiState, isOffline: Boolean, modifier: Modifier = Modifier) {
+private fun MapStatus(
+    uiState: MapUiState,
+    isOffline: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // Online with places still missing, the lookups failed: tapping the chip tries again
+    val canRetry = !uiState.isLoading && uiState.locatingCount == 0 && uiState.unlocatedCount > 0 &&
+        !isOffline
     val text = when {
         uiState.isLoading -> null
         uiState.places.isEmpty() ->
@@ -865,7 +878,7 @@ private fun MapStatus(uiState: MapUiState, isOffline: Boolean, modifier: Modifie
         uiState.locatingCount > 0 -> "Locating ${places(uiState.locatingCount)}…"
         // Short enough to fit between the buttons on a 360dp screen
         uiState.unlocatedCount > 0 && isOffline -> "Offline · ${places(uiState.unlocatedCount)} can't load"
-        uiState.unlocatedCount > 0 -> "${places(uiState.unlocatedCount)} didn't load"
+        uiState.unlocatedCount > 0 -> "${places(uiState.unlocatedCount)} didn't load · "
         else -> null
     } ?: return
     // Styled like the back button beside it: same surface, shadow and height
@@ -879,10 +892,21 @@ private fun MapStatus(uiState: MapUiState, isOffline: Boolean, modifier: Modifie
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
+                .then(if (canRetry) Modifier.clickable(onClickLabel = "Retry", onClick = onRetry) else Modifier)
                 .heightIn(min = BACK_BUTTON_SIZE)
                 .padding(horizontal = 18.dp, vertical = 10.dp)
         ) {
-            Text(text = text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            val shown = if (canRetry) {
+                buildAnnotatedString {
+                    append(text)
+                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)) {
+                        append("Retry")
+                    }
+                }
+            } else {
+                AnnotatedString(text)
+            }
+            Text(text = shown, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
     }
 }

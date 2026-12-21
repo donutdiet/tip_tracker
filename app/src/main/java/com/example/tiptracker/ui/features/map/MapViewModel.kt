@@ -64,6 +64,7 @@ sealed interface MapAction {
     data class SelectPlace(val placeId: String?) : MapAction
     data object ShowAddress : MapAction
     data class GroupPins(val enabled: Boolean) : MapAction
+    data object RetryLocating : MapAction
 }
 
 /**
@@ -153,10 +154,12 @@ class MapViewModel(
         }
         viewModelScope.launch {
             logsRepository.clearExpiredCoordinates()
-            val unlocated = mapPlaces.filterNotNull().first()
-                .filter { it.coordinates == null }
-                .map { it.placeId }
-            locate(unlocated)
+            mapPlaces.filterNotNull().first()
+            // On opening, and again each time the phone comes back online, so places skipped
+            // while offline load without reopening the map
+            connectivityRepository.status.collect { status ->
+                if (status == ConnectionStatus.Online) locate(unlocatedPlaceIds())
+            }
         }
     }
 
@@ -164,6 +167,7 @@ class MapViewModel(
         when (action) {
             is MapAction.SelectPlace -> selectedPlaceId.value = action.placeId
             MapAction.ShowAddress -> showAddress()
+            MapAction.RetryLocating -> viewModelScope.launch { locate(unlocatedPlaceIds()) }
             is MapAction.GroupPins -> viewModelScope.launch {
                 settingsRepository.saveMapGroupPins(action.enabled)
             }
@@ -190,8 +194,14 @@ class MapViewModel(
 
     // Looks the places up a few at a time; each one found joins the map as soon as it's stored.
     // Offline or without a Places key, they're left off until the map is next opened.
+    private fun unlocatedPlaceIds(): List<String> =
+        mapPlaces.value.orEmpty().filter { it.coordinates == null }.map { it.placeId }
+
+    // One billed Place Details call (location only) per place. Not while a round is running:
+    // a retry or reconnecting mid-round would look the same places up twice.
     private suspend fun locate(placeIds: List<String>) {
         if (placeIds.isEmpty() || !placesRepository.canLocateSavedPlaces) return
+        if (locatingCount.value > 0) return
         if (connectivityRepository.status.value != ConnectionStatus.Online) return
 
         locatingCount.value = placeIds.size
