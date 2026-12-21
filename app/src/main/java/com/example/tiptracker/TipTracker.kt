@@ -108,7 +108,7 @@ val appModule = module {
     viewModel { (logId: Int) -> EditLogViewModel(logId, get(), get(), get(), get(), get()) }
     viewModel { ProfileViewModel(get(), get()) }
     viewModel { (logId: Int) -> LogImageManagerViewModel(logId, get()) }
-    viewModel { MapViewModel(get(), get(), get()) }
+    viewModel { MapViewModel(get(), get(), get(), get()) }
 }
 
 class TipTracker : Application() {

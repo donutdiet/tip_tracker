@@ -139,6 +139,7 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.roundToInt
+import kotlin.math.pow
 import kotlin.math.sin
 
 private class PlaceMarker(val place: MapPlace, val selected: Boolean) : ClusterItem {
@@ -162,6 +163,7 @@ fun MapRoot(
     viewModel: MapViewModel = koinViewModel()
 ) = BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val deviceLocation by viewModel.deviceLocation.collectAsStateWithLifecycle()
     // The map is free; addresses are Premium after the trial
     val addressLocked = collectGoogleAccess() == GoogleAccess.Locked
     val openPaywall = LocalOpenPaywall.current
@@ -282,6 +284,7 @@ fun MapRoot(
                     snapshot = viewModel.mapSnapshot,
                     onShown = { viewModel.mapSnapshot = null },
                     selectedPosition = markers.find { it.selected }?.position,
+                    deviceLocation = deviceLocation?.let { LatLng(it.latitude, it.longitude) },
                     // Google's logo and the centering keep clear of the sheet
                     bottomInset = if (selectedPlace != null) peekHeight else navigationBarHeight,
                     onPlaceClick = { viewModel.onAction(MapAction.SelectPlace(it.placeId)) },
@@ -351,14 +354,16 @@ private fun PlacesMap(
     // Called once the map shows
     onShown: () -> Unit,
     selectedPosition: LatLng?,
+    // Where the phone is, if known: the map opens on the user's places nearby
+    deviceLocation: LatLng?,
     bottomInset: Dp,
     onPlaceClick: (MapPlace) -> Unit,
     onMapClick: () -> Unit
 ) = BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-    // Opens framed on the places it has, instead of the whole world zooming in
-    val initialCount = remember { markers.size }
+    // Opens framed on the places it has (see openingFrame), instead of the whole world zooming in
+    val initialFrame = remember { openingFrame(markers, deviceLocation, maxWidth.value) }
     val cameraPositionState = rememberCameraPositionState {
-        position = framing(markers.map { it.position }, maxWidth.value, maxHeight.value)
+        position = framing(initialFrame, maxWidth.value, maxHeight.value)
             ?: CameraPosition.fromLatLngZoom(LatLng(0.0, 0.0), 1f)
     }
     val density = LocalDensity.current
@@ -452,8 +457,10 @@ private fun PlacesMap(
         )
     }
     var mapLoaded by remember { mutableStateOf(false) }
-    // Places located after opening join the frame, until the user moves the map themselves
+    // Until the user moves the map themselves, it reframes when places are located after opening
+    // or the phone's location comes in, if that changes which places it opens on
     var userMovedMap by remember { mutableStateOf(false) }
+    var framed by remember { mutableStateOf(initialFrame.toSet()) }
 
     LaunchedEffect(cameraPositionState.isMoving) {
         if (cameraPositionState.isMoving &&
@@ -462,14 +469,15 @@ private fun PlacesMap(
             userMovedMap = true
         }
     }
-    LaunchedEffect(mapLoaded, markers.size) {
-        if (!mapLoaded || userMovedMap || markers.isEmpty() || markers.size == initialCount) {
-            return@LaunchedEffect
-        }
-        val update = if (markers.size == 1) {
-            CameraUpdateFactory.newLatLngZoom(markers.first().position, SINGLE_PLACE_ZOOM)
+    LaunchedEffect(mapLoaded, markers.size, deviceLocation) {
+        if (!mapLoaded || userMovedMap || markers.isEmpty()) return@LaunchedEffect
+        val frame = openingFrame(markers, deviceLocation, maxWidth.value)
+        if (frame.toSet() == framed) return@LaunchedEffect
+        framed = frame.toSet()
+        val update = if (frame.size == 1) {
+            CameraUpdateFactory.newLatLngZoom(frame.first(), SINGLE_PLACE_ZOOM)
         } else {
-            val bounds = LatLngBounds.builder().apply { markers.forEach { include(it.position) } }.build()
+            val bounds = LatLngBounds.builder().apply { frame.forEach(::include) }.build()
             CameraUpdateFactory.newLatLngBounds(bounds, edgePadding)
         }
         cameraPositionState.animate(update)
@@ -961,6 +969,49 @@ private fun worldY(position: LatLng): Double {
 }
 
 /**
+ * The places to open on. All of them when they fit at FRAME_MIN_ZOOM or closer. Otherwise
+ * framing them all would zoom out to oceans and continents, or past the farthest the map goes,
+ * so it frames one area instead: places join an area when they're within about one such screen
+ * of another place in it. The area the phone is in wins (one with a place within a screen of
+ * [deviceLocation]); otherwise, or with none there, the area with the most visits, then the one
+ * with the latest visit. Panning or zooming out shows the rest.
+ */
+private fun openingFrame(
+    markers: List<PlaceMarker>,
+    deviceLocation: LatLng?,
+    widthDp: Float
+): List<LatLng> {
+    val positions = markers.map { it.position }
+    if (positions.size < 2) return positions
+    // How much of the world one screen shows at FRAME_MIN_ZOOM, within the edge padding
+    val screen = (widthDp - 2 * EDGE_PADDING.value) / (256 * 2.0.pow(FRAME_MIN_ZOOM))
+    if (spanX(positions) <= screen && spanY(positions) <= screen) return positions
+    fun near(a: LatLng, b: LatLng) =
+        abs(worldX(a) - worldX(b)) <= screen && abs(worldY(a) - worldY(b)) <= screen
+
+    // Areas: places linked through neighbours closer than a screen in both directions
+    val area = IntArray(markers.size) { it }
+    fun root(i: Int): Int = if (area[i] == i) i else root(area[i]).also { area[i] = it }
+    for (i in markers.indices) for (j in i + 1 until markers.size) {
+        if (near(positions[i], positions[j])) area[root(i)] = root(j)
+    }
+    val areas = markers.indices.groupBy(::root).values
+    // Areas with a place near the phone, if any
+    val here = deviceLocation?.let { location ->
+        areas.filter { members -> members.any { near(positions[it], location) } }
+    }.orEmpty()
+    val best = here.ifEmpty { areas }.maxWith(
+        compareBy<List<Int>> { members -> members.sumOf { markers[it].place.visitCount } }
+            .thenBy { members -> members.maxOf { markers[it].place.lastVisited } }
+    )
+    return best.map { positions[it] }
+}
+
+private fun spanX(positions: List<LatLng>) = positions.maxOf(::worldX) - positions.minOf(::worldX)
+
+private fun spanY(positions: List<LatLng>) = positions.maxOf(::worldY) - positions.minOf(::worldY)
+
+/**
  * A camera showing all [positions] in a [widthDp] by [heightDp] map, inset by EDGE_PADDING.
  * Null without positions.
  */
@@ -977,8 +1028,8 @@ private fun framing(positions: List<LatLng>, widthDp: Float, heightDp: Float): C
  * inset by EDGE_PADDING. Unlimited when they're all at one spot.
  */
 private fun zoomToFit(positions: List<LatLng>, widthDp: Float, heightDp: Float): Double {
-    val spanX = positions.maxOf(::worldX) - positions.minOf(::worldX)
-    val spanY = positions.maxOf(::worldY) - positions.minOf(::worldY)
+    val spanX = spanX(positions)
+    val spanY = spanY(positions)
     val usableWidth = widthDp - 2 * EDGE_PADDING.value
     val usableHeight = heightDp - 2 * EDGE_PADDING.value
     return minOf(
@@ -1007,6 +1058,9 @@ private fun zoomToSeparate(positions: List<LatLng>): Double {
 }
 
 private const val SINGLE_PLACE_ZOOM = 15f
+// The farthest out the map opens: about 800 km across on a phone, enough for a region like Ohio
+// and southern Ontario together
+private const val FRAME_MIN_ZOOM = 5.0
 private const val MAX_ZOOM = 21f
 // How close places must be on screen to group. Places left apart are more than half this apart
 // (38dp), so their 36dp circles never overlap

@@ -1,5 +1,9 @@
 package com.example.tiptracker.ui.features.map
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.asStateFlow
+import com.example.tiptracker.data.helper.LocationProvider
+import com.example.tiptracker.data.helper.Coordinates
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -69,7 +73,8 @@ sealed interface MapAction {
 class MapViewModel(
     private val logsRepository: LogRepository,
     private val placesRepository: PlacesRepository,
-    private val connectivityRepository: ConnectivityRepository
+    private val connectivityRepository: ConnectivityRepository,
+    private val locationProvider: LocationProvider
 ) : ViewModel() {
 
     /**
@@ -117,7 +122,19 @@ class MapViewModel(
         initialValue = MapUiState()
     )
 
+    /**
+     * Roughly where the phone is, so the map can open on the user's places nearby. Only with the
+     * location permission search already asked for; null without it or a fix in time.
+     */
+    private val _deviceLocation = MutableStateFlow<Coordinates?>(null)
+    val deviceLocation: StateFlow<Coordinates?> = _deviceLocation.asStateFlow()
+
     init {
+        viewModelScope.launch {
+            _deviceLocation.value = withTimeoutOrNull(LOCATION_TIMEOUT_MS) {
+                locationProvider.getCurrentCoordinates()
+            }
+        }
         viewModelScope.launch {
             logsRepository.clearExpiredCoordinates()
             val unlocated = mapPlaces.filterNotNull().first()
@@ -186,5 +203,7 @@ class MapViewModel(
 
     private companion object {
         const val MAX_CONCURRENT_LOOKUPS = 4
+        // Like search's: a slow fix shouldn't keep the map waiting to settle on an area
+        const val LOCATION_TIMEOUT_MS = 2_000L
     }
 }
