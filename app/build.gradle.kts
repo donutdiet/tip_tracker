@@ -66,8 +66,8 @@ android {
         applicationId = "com.jerrywang.tiptracker"
         minSdk = 28
         targetSdk = 36
-        versionCode = 25
-        versionName = "1.4.1"
+        versionCode = 27
+        versionName = "1.4.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["mapsApiKey"] = mapsApiKey
@@ -149,9 +149,6 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.room.testing)
     debugImplementation(libs.androidx.ui.test.manifest)
-    // MigrationTestHelper parses the exported schemas with Room's serialization classes, which need a
-    // newer kotlinx.serialization than the 1.7.3 the app would otherwise resolve. Declared for every
-    // build type (not debug-only) so debug, tests and release all run the same version.
     implementation(libs.kotlinx.serialization.json)
 
     // Integration with activities

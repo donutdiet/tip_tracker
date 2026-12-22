@@ -1,5 +1,9 @@
 package com.example.tiptracker.ui.features.map
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.asStateFlow
+import com.example.tiptracker.data.helper.LocationProvider
+import com.example.tiptracker.data.helper.Coordinates
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,6 +17,7 @@ import com.example.tiptracker.data.repository.ConnectivityRepository
 import com.example.tiptracker.data.repository.LogRepository
 import com.example.tiptracker.data.repository.PlaceDetails
 import com.example.tiptracker.data.repository.PlacesRepository
+import com.example.tiptracker.data.repository.SettingsRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +63,8 @@ data class MapUiState(
 sealed interface MapAction {
     data class SelectPlace(val placeId: String?) : MapAction
     data object ShowAddress : MapAction
+    data class GroupPins(val enabled: Boolean) : MapAction
+    data object RetryLocating : MapAction
 }
 
 /**
@@ -69,7 +76,9 @@ sealed interface MapAction {
 class MapViewModel(
     private val logsRepository: LogRepository,
     private val placesRepository: PlacesRepository,
-    private val connectivityRepository: ConnectivityRepository
+    private val connectivityRepository: ConnectivityRepository,
+    private val locationProvider: LocationProvider,
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
     /**
@@ -117,13 +126,40 @@ class MapViewModel(
         initialValue = MapUiState()
     )
 
+    /** Visits with no Google Maps place, newest first, for the sheet shown when nothing's selected. */
+    val unlinkedVisits: StateFlow<List<Log>> = logsRepository.observeUnlinkedLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Whether nearby pins group into numbered bubbles, as the user last set it. */
+    val groupPins: StateFlow<Boolean> = settingsRepository.mapGroupPins
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
+    /** Offline, places without coordinates can't be looked up, which the map's notice says. */
+    val isOffline: StateFlow<Boolean> = connectivityRepository.status
+        .map { it != ConnectionStatus.Online }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /**
+     * Roughly where the phone is, so the map can open on the user's places nearby. Only with the
+     * location permission search already asked for; null without it or a fix in time.
+     */
+    private val _deviceLocation = MutableStateFlow<Coordinates?>(null)
+    val deviceLocation: StateFlow<Coordinates?> = _deviceLocation.asStateFlow()
+
     init {
         viewModelScope.launch {
+            _deviceLocation.value = withTimeoutOrNull(LOCATION_TIMEOUT_MS) {
+                locationProvider.getCurrentCoordinates()
+            }
+        }
+        viewModelScope.launch {
             logsRepository.clearExpiredCoordinates()
-            val unlocated = mapPlaces.filterNotNull().first()
-                .filter { it.coordinates == null }
-                .map { it.placeId }
-            locate(unlocated)
+            mapPlaces.filterNotNull().first()
+            // On opening, and again each time the phone comes back online, so places skipped
+            // while offline load without reopening the map
+            connectivityRepository.status.collect { status ->
+                if (status == ConnectionStatus.Online) locate(unlocatedPlaceIds())
+            }
         }
     }
 
@@ -131,6 +167,10 @@ class MapViewModel(
         when (action) {
             is MapAction.SelectPlace -> selectedPlaceId.value = action.placeId
             MapAction.ShowAddress -> showAddress()
+            MapAction.RetryLocating -> viewModelScope.launch { locate(unlocatedPlaceIds()) }
+            is MapAction.GroupPins -> viewModelScope.launch {
+                settingsRepository.saveMapGroupPins(action.enabled)
+            }
         }
     }
 
@@ -154,8 +194,14 @@ class MapViewModel(
 
     // Looks the places up a few at a time; each one found joins the map as soon as it's stored.
     // Offline or without a Places key, they're left off until the map is next opened.
+    private fun unlocatedPlaceIds(): List<String> =
+        mapPlaces.value.orEmpty().filter { it.coordinates == null }.map { it.placeId }
+
+    // One billed Place Details call (location only) per place. Not while a round is running:
+    // a retry or reconnecting mid-round would look the same places up twice.
     private suspend fun locate(placeIds: List<String>) {
         if (placeIds.isEmpty() || !placesRepository.canLocateSavedPlaces) return
+        if (locatingCount.value > 0) return
         if (connectivityRepository.status.value != ConnectionStatus.Online) return
 
         locatingCount.value = placeIds.size
@@ -186,5 +232,7 @@ class MapViewModel(
 
     private companion object {
         const val MAX_CONCURRENT_LOOKUPS = 4
+        // Like search's: a slow fix shouldn't keep the map waiting to settle on an area
+        const val LOCATION_TIMEOUT_MS = 2_000L
     }
 }

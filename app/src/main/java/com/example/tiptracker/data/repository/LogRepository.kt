@@ -77,6 +77,9 @@ class LogRepository(
 
     fun observeLogsAtPlace(placeId: String): Flow<List<Log>> = logDao.observeLogsAtPlace(placeId)
 
+    /** Visits with no Google Maps place, newest first: the ones the map can't show. */
+    fun observeUnlinkedLogs(): Flow<List<Log>> = logDao.observeUnlinkedLogs()
+
     /** Stores coordinates just looked up for [placeId] on all its logs. */
     suspend fun setPlaceCoordinates(placeId: String, coordinates: Coordinates, fetchedAt: Long) {
         logDao.setPlaceCoordinates(placeId, coordinates.latitude, coordinates.longitude, fetchedAt)

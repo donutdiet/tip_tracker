@@ -52,11 +52,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
@@ -83,11 +86,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
@@ -139,6 +148,7 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.roundToInt
+import kotlin.math.pow
 import kotlin.math.sin
 
 private class PlaceMarker(val place: MapPlace, val selected: Boolean) : ClusterItem {
@@ -152,7 +162,7 @@ private class PlaceMarker(val place: MapPlace, val selected: Boolean) : ClusterI
 /**
  * Full-screen map of the user's linked places. Tapping a marker centers the map on it and slides
  * up a sheet summarizing the place; dragging the sheet up lists its visits, and tapping a visit
- * opens it.
+ * opens it. With nothing selected, the sheet lists the visits with no location linked instead.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -162,6 +172,10 @@ fun MapRoot(
     viewModel: MapViewModel = koinViewModel()
 ) = BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val deviceLocation by viewModel.deviceLocation.collectAsStateWithLifecycle()
+    val unlinkedVisits by viewModel.unlinkedVisits.collectAsStateWithLifecycle()
+    val groupPins by viewModel.groupPins.collectAsStateWithLifecycle()
+    val isOffline by viewModel.isOffline.collectAsStateWithLifecycle()
     // The map is free; addresses are Premium after the trial
     val addressLocked = collectGoogleAccess() == GoogleAccess.Locked
     val openPaywall = LocalOpenPaywall.current
@@ -188,8 +202,10 @@ fun MapRoot(
     val sheetMaxHeight = maxHeight * SHEET_MAX_HEIGHT_FRACTION
     val scope = rememberCoroutineScope()
     val snapshotter = remember { MapSnapshotter() }
-    // Hidden until something on the map is selected, then partly or fully open
+    // Partly open on the visits with no location linked, if there are any. Selecting a place
+    // swaps in that place; without either, it's hidden.
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
+    val showsUnlinked = selectedPlace == null && unlinkedVisits.isNotEmpty()
     val density = LocalDensity.current
     var summaryHeightPx by rememberSaveable { mutableIntStateOf(0) }
     val summaryHeight = with(density) { summaryHeightPx.toDp() }
@@ -198,8 +214,8 @@ fun MapRoot(
     val peekHeight = DRAG_HANDLE_HEIGHT + summaryHeight + navigationBarHeight
 
     // The sheet follows the selection, and swiping it away clears the selection
-    LaunchedEffect(selectedPlace != null) {
-        if (selectedPlace == null) {
+    LaunchedEffect(selectedPlace != null, unlinkedVisits.isNotEmpty()) {
+        if (selectedPlace == null && unlinkedVisits.isEmpty()) {
             sheetState.hide()
         } else if (sheetState.targetValue == SheetValue.Hidden) {
             // Only when it's hidden or hiding: on returning to the page it's as it was left
@@ -211,7 +227,7 @@ fun MapRoot(
             if (value == SheetValue.Hidden) viewModel.onAction(MapAction.SelectPlace(null))
         }
     }
-    BackHandler(enabled = selectedPlace != null) {
+    BackHandler(enabled = selectedPlace != null || sheetState.currentValue == SheetValue.Expanded) {
         if (sheetState.currentValue == SheetValue.Expanded) {
             scope.launch { sheetState.partialExpand() }
         } else {
@@ -226,7 +242,32 @@ fun MapRoot(
         sheetContainerColor = MaterialTheme.colorScheme.background,
         sheetDragHandle = { DragHandle() },
         sheetContent = {
-            sheetPlace?.let { place ->
+            // Pictures the map first, to show while it's rebuilt on return
+            val openLog = { logId: Int ->
+                snapshotter.take { snapshot ->
+                    viewModel.mapSnapshot = snapshot
+                    onLogClick(logId)
+                }
+            }
+            val toggleSheet = {
+                scope.launch {
+                    if (sheetState.currentValue == SheetValue.Expanded) {
+                        sheetState.partialExpand()
+                    } else {
+                        sheetState.expand()
+                    }
+                }
+                Unit
+            }
+            if (showsUnlinked) {
+                UnlinkedSheet(
+                    visits = unlinkedVisits,
+                    onSummaryClick = toggleSheet,
+                    onSummaryMeasured = { summaryHeightPx = it },
+                    onLogClick = openLog,
+                    modifier = Modifier.heightIn(max = sheetMaxHeight)
+                )
+            } else sheetPlace?.let { place ->
                 PlaceSheet(
                     place = place,
                     visits = sheetVisits,
@@ -237,23 +278,9 @@ fun MapRoot(
                     onShowAddress = if (addressLocked) openPaywall else {
                         { viewModel.onAction(MapAction.ShowAddress) }
                     },
-                    onSummaryClick = {
-                        scope.launch {
-                            if (sheetState.currentValue == SheetValue.Expanded) {
-                                sheetState.partialExpand()
-                            } else {
-                                sheetState.expand()
-                            }
-                        }
-                    },
+                    onSummaryClick = toggleSheet,
                     onSummaryMeasured = { summaryHeightPx = it },
-                    // Pictures the map first, to show while it's rebuilt on return
-                    onLogClick = { logId ->
-                        snapshotter.take { snapshot ->
-                            viewModel.mapSnapshot = snapshot
-                            onLogClick(logId)
-                        }
-                    },
+                    onLogClick = openLog,
                     // Leaves some map showing above it
                     modifier = Modifier.heightIn(max = sheetMaxHeight)
                 )
@@ -282,8 +309,10 @@ fun MapRoot(
                     snapshot = viewModel.mapSnapshot,
                     onShown = { viewModel.mapSnapshot = null },
                     selectedPosition = markers.find { it.selected }?.position,
+                    deviceLocation = deviceLocation?.let { LatLng(it.latitude, it.longitude) },
+                    groupPins = groupPins,
                     // Google's logo and the centering keep clear of the sheet
-                    bottomInset = if (selectedPlace != null) peekHeight else navigationBarHeight,
+                    bottomInset = if (sheetState.targetValue != SheetValue.Hidden) peekHeight else navigationBarHeight,
                     onPlaceClick = { viewModel.onAction(MapAction.SelectPlace(it.placeId)) },
                     onMapClick = { viewModel.onAction(MapAction.SelectPlace(null)) }
                 )
@@ -309,12 +338,23 @@ fun MapRoot(
                 }
             }
 
+            MapOptions(
+                groupPins = groupPins,
+                onGroupPinsChange = { viewModel.onAction(MapAction.GroupPins(it)) },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(12.dp)
+            )
+
             MapStatus(
                 uiState = uiState,
+                isOffline = isOffline,
+                onRetry = { viewModel.onAction(MapAction.RetryLocating) },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    // Centered, but clear of the back button on either side
+                    // Centered, between the back and options buttons
                     .padding(top = 12.dp, start = STATUS_SIDE_INSET, end = STATUS_SIDE_INSET)
             )
         }
@@ -351,31 +391,37 @@ private fun PlacesMap(
     // Called once the map shows
     onShown: () -> Unit,
     selectedPosition: LatLng?,
+    // Where the phone is, if known: the map opens on the user's places nearby
+    deviceLocation: LatLng?,
+    // Off, every place gets its own pin, however close
+    groupPins: Boolean,
     bottomInset: Dp,
     onPlaceClick: (MapPlace) -> Unit,
     onMapClick: () -> Unit
 ) = BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-    // Opens framed on the places it has, instead of the whole world zooming in
-    val initialCount = remember { markers.size }
+    // Opens framed on the places it has (see openingFrame), instead of the whole world zooming in
+    val initialFrame = remember { openingFrame(markers, deviceLocation, maxWidth.value) }
     val cameraPositionState = rememberCameraPositionState {
-        position = framing(markers.map { it.position }, maxWidth.value, maxHeight.value)
+        position = framing(initialFrame, maxWidth.value, maxHeight.value)
             ?: CameraPosition.fromLatLngZoom(LatLng(0.0, 0.0), 1f)
     }
     val density = LocalDensity.current
     val edgePadding = with(density) { EDGE_PADDING.roundToPx() }
-    // Keeps Google's logo and the centering clear of the status bar and whatever covers the
-    // bottom (the navigation bar, or the place sheet)
+    // Keeps Google's logo and the centering clear of the status bar and buttons along the top,
+    // and whatever covers the bottom (the navigation bar, or the sheet)
     val systemBars = WindowInsets.systemBars.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
     val padding = with(density) {
         MapPadding(
             left = systemBars.calculateLeftPadding(layoutDirection).roundToPx(),
-            top = systemBars.calculateTopPadding().roundToPx(),
+            top = (systemBars.calculateTopPadding() + TOP_CONTROLS_HEIGHT).roundToPx(),
             right = systemBars.calculateRightPadding(layoutDirection).roundToPx(),
             bottom = bottomInset.roundToPx()
         )
     }
     var appliedPadding by remember { mutableStateOf<MapPadding?>(null) }
+    // Back from a visit, with the map as it was left: only then is there a picture of it
+    val returning = remember { snapshot != null }
     // Where the camera pointed as the map opened, kept while the padding settles
     var openingTarget by remember { mutableStateOf<LatLng?>(null) }
     // The place the camera last glided to; saved, so returning to the page doesn't glide again
@@ -397,27 +443,50 @@ private fun PlacesMap(
             .collect { renderer.setAnimation(true) }
     }
     val clusteredBy = remember { arrayOfNulls<ClusterManager<PlaceMarker>>(1) }
-    val clusters = remember { PlaceClusters<PlaceMarker>(CLUSTER_DISTANCE_DP) }
+    val clusters = remember { PlaceClusters<PlaceMarker>(if (groupPins) CLUSTER_DISTANCE_DP else 0) }
+    // A distance of 0 only groups places at the very same spot
+    LaunchedEffect(groupPins) {
+        val distance = if (groupPins) CLUSTER_DISTANCE_DP else 0
+        if (clusters.distanceDp != distance) {
+            clusters.distanceDp = distance
+            clusteredBy[0]?.cluster()
+        }
+    }
     // Where the latest touch began, for telling which marker was meant. Not state: nothing
     // is drawn from it.
     val lastTouch = remember { arrayOfNulls<Offset>(1) }
 
     // The marker or cluster a tap was for. The map takes taps for a marker from about three times
-    // its size, over its neighbours, so this picks the nearest to the finger within a normal
-    // touch target, or null for the map itself. Without a touch (a screen reader's click), it's
-    // [clicked], the one the map reports.
+    // its size, over its neighbours, so this works it out: on a drawn circle, the one drawn on top
+    // there (where markers overlap, the one the finger can see); otherwise the nearest to the
+    // finger within a normal touch target, or null for the map itself. Without a touch (a screen
+    // reader's click), it's [clicked], the one the map reports.
     fun tapped(clicked: Cluster<PlaceMarker>?): Cluster<PlaceMarker>? {
         val touch = lastTouch[0] ?: return clicked
         lastTouch[0] = null
         val projection = cameraPositionState.projection ?: return clicked
-        return clusters.shown
+        val near = clusters.shown
             .map { cluster ->
                 val point = projection.toScreenLocation(cluster.position)
                 cluster to (Offset(point.x.toFloat(), point.y.toFloat()) - touch).getDistance()
             }
             .filter { (_, distance) -> distance <= with(density) { TAP_RADIUS.toPx() } }
-            .minByOrNull { (_, distance) -> distance }
+        val grouped = { cluster: Cluster<PlaceMarker> -> cluster.size >= MIN_CLUSTER_SIZE }
+        val onCircle = near.filter { (cluster, distance) ->
+            val size = if (grouped(cluster)) CLUSTER_BUBBLE_SIZE else MARKER_SIZE
+            distance <= with(density) { size.toPx() } / 2
+        }
+        // The same order they're drawn in (see the z-indexes below)
+        return onCircle
+            .maxWithOrNull(
+                compareBy<Pair<Cluster<PlaceMarker>, Float>>(
+                    { (cluster, _) -> !grouped(cluster) && cluster.items.first().selected },
+                    { (cluster, _) -> grouped(cluster) },
+                    { (cluster, _) -> cluster.items.first().place.averageRating }
+                )
+            )
             ?.first
+            ?: near.minByOrNull { (_, distance) -> distance }?.first
     }
 
     // Zooms in just until every place in the cluster stands on its own, or as far as they all
@@ -452,8 +521,10 @@ private fun PlacesMap(
         )
     }
     var mapLoaded by remember { mutableStateOf(false) }
-    // Places located after opening join the frame, until the user moves the map themselves
+    // Until the user moves the map themselves, it reframes when places are located after opening
+    // or the phone's location comes in, if that changes which places it opens on
     var userMovedMap by remember { mutableStateOf(false) }
+    var framed by remember { mutableStateOf(initialFrame.toSet()) }
 
     LaunchedEffect(cameraPositionState.isMoving) {
         if (cameraPositionState.isMoving &&
@@ -462,14 +533,15 @@ private fun PlacesMap(
             userMovedMap = true
         }
     }
-    LaunchedEffect(mapLoaded, markers.size) {
-        if (!mapLoaded || userMovedMap || markers.isEmpty() || markers.size == initialCount) {
-            return@LaunchedEffect
-        }
-        val update = if (markers.size == 1) {
-            CameraUpdateFactory.newLatLngZoom(markers.first().position, SINGLE_PLACE_ZOOM)
+    LaunchedEffect(mapLoaded, markers.size, deviceLocation) {
+        if (!mapLoaded || userMovedMap || markers.isEmpty()) return@LaunchedEffect
+        val frame = openingFrame(markers, deviceLocation, maxWidth.value)
+        if (frame.toSet() == framed) return@LaunchedEffect
+        framed = frame.toSet()
+        val update = if (frame.size == 1) {
+            CameraUpdateFactory.newLatLngZoom(frame.first(), SINGLE_PLACE_ZOOM)
         } else {
-            val bounds = LatLngBounds.builder().apply { markers.forEach { include(it.position) } }.build()
+            val bounds = LatLngBounds.builder().apply { frame.forEach(::include) }.build()
             CameraUpdateFactory.newLatLngBounds(bounds, edgePadding)
         }
         cameraPositionState.animate(update)
@@ -527,9 +599,12 @@ private fun PlacesMap(
         // center of the padding (the initial framing, or the camera saved on leaving the page),
         // while the padding settles (the sheet measures itself after the map is built), so the
         // target is put back after each change.
+        // Freshly opened and untouched, though, the places are framed again in the room left
+        // (the sheet of visits with no location linked can slide up as the map opens).
         MapEffect(padding, selectedPosition) { map ->
             if (appliedPadding != padding) {
-                val target = if (mapShown) {
+                val reframe = !returning && !userMovedMap && selectedPosition == null && markers.isNotEmpty()
+                val target = if (mapShown || reframe) {
                     null
                 } else {
                     openingTarget ?: map.cameraPosition.target.also { openingTarget = it }
@@ -537,6 +612,18 @@ private fun PlacesMap(
                 map.setPadding(padding.left, padding.top, padding.right, padding.bottom)
                 target?.let { map.moveCamera(CameraUpdateFactory.newLatLng(it)) }
                 appliedPadding = padding
+                if (reframe) {
+                    val frame = openingFrame(markers, deviceLocation, maxWidth.value)
+                    framed = frame.toSet()
+                    framing(
+                        frame,
+                        widthDp = maxWidth.value - (padding.left + padding.right) / density.density,
+                        heightDp = maxHeight.value - (padding.top + padding.bottom) / density.density
+                    )?.let { position ->
+                        val update = CameraUpdateFactory.newCameraPosition(position)
+                        if (mapShown) cameraPositionState.animate(update) else map.moveCamera(update)
+                    }
+                }
             }
             // Glides to a newly selected place, keeping the zoom. Marked done only once there:
             // the sheet sliding up changes the padding, which restarts this mid-glide
@@ -560,7 +647,14 @@ private fun PlacesMap(
             },
             clusterItemContent = { marker ->
                 // The selected place draws over everything it overlaps
-                ClusteringMarkerProperties(zIndex = if (marker.selected) SELECTED_Z_INDEX else null)
+                // Better-rated places draw over worse ones they overlap, below groups
+                ClusteringMarkerProperties(
+                    zIndex = if (marker.selected) {
+                        SELECTED_Z_INDEX
+                    } else {
+                        (marker.place.averageRating / 10 * RATED_Z_RANGE).toFloat()
+                    }
+                )
                 RatingMarker(marker.place.averageRating, marker.place.visitCount, marker.selected)
             },
             clusterContent = { cluster -> ClusterBubble(cluster.size) },
@@ -631,21 +725,33 @@ private fun RatingMarker(rating: Double, logCount: Int, selected: Boolean) {
                         )
                     }
                 }
-                .shadow(3.dp, CircleShape)
-                .background(Color.White, CircleShape)
-                .padding(2.dp)
                 .background(ratingColor, CircleShape)
+                // A darker edge in its own color, so overlapping markers stay apart
+                .border(MARKER_OUTLINE_WIDTH, ratingColor.outlined(), CircleShape)
         ) {
+            // White on yellow is faint, so a soft shadow lifts it there, keeping it white like the
+            // other colors' text
+            val density = LocalDensity.current.density
+            val shadow = if (rating > 5.0 && rating < 8.0) {
+                Shadow(
+                    color = Color.Black.copy(alpha = YELLOW_TEXT_SHADOW_ALPHA),
+                    offset = Offset(0f, 1f * density),
+                    blurRadius = 3f * density
+                )
+            } else {
+                null
+            }
             Text(
                 text = String.format(currentLocale(), "%.1f", rating),
                 color = ratingText,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelLarge.copy(shadow = shadow),
                 fontWeight = FontWeight.Bold
             )
         }
         if (logCount > 1) {
             LogCountBadge(
                 count = logCount,
+                outline = ratingColor.outlined(),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset(x = BADGE_OVERHANG, y = -BADGE_OVERHANG)
@@ -656,14 +762,14 @@ private fun RatingMarker(rating: Double, logCount: Int, selected: Boolean) {
 
 /** How many logs a place has: dark, so it doesn't read as a rating color. */
 @Composable
-private fun LogCountBadge(count: Int, modifier: Modifier = Modifier) {
+private fun LogCountBadge(count: Int, outline: Color, modifier: Modifier = Modifier) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
-            .background(Color.White, CircleShape)
-            .padding(1.5.dp)
             .background(MARKER_DARK, CircleShape)
+            // Edged like its marker, so it still stands apart from the circle under it
+            .border(MARKER_OUTLINE_WIDTH, outline, CircleShape)
             .padding(horizontal = 4.dp)
     ) {
         Text(
@@ -677,6 +783,7 @@ private fun LogCountBadge(count: Int, modifier: Modifier = Modifier) {
 }
 
 private val MARKER_SIZE = 36.dp
+private val CLUSTER_BUBBLE_SIZE = 40.dp
 // Space around a marker's circle for its badge to overhang, and its halo when selected
 private val MARKER_BADGE_ROOM = 8.dp
 // How far the selected halo reaches past the circle (within MARKER_BADGE_ROOM), and how solid
@@ -686,12 +793,17 @@ private const val HALO_ALPHA = 0.4f
 private val BADGE_OVERHANG = 6.dp
 
 private val MARKER_DARK = Color(0xFF202124)
+private val MARKER_OUTLINE_WIDTH = 1.5.dp
+private const val YELLOW_TEXT_SHADOW_ALPHA = 0.45f
+// How much darker a marker's outline is than its rating color
+private const val MARKER_OUTLINE_DARKEN = 0.35f
 
-// Red at 5 or below, yellow below 8, green from 8 (ratings are 0-10). Yellow takes dark text,
-// which reads better on it than white.
+private fun Color.outlined() = lerp(this, Color.Black, MARKER_OUTLINE_DARKEN)
+
+// Red at 5 or below, yellow below 8, green from 8 (ratings are 0-10), all with white text
 private fun ratingColors(rating: Double): Pair<Color, Color> = when {
     rating <= 5.0 -> Color(0xFFD93025) to Color.White
-    rating < 8.0 -> Color(0xFFF9AB00) to MARKER_DARK
+    rating < 8.0 -> Color(0xFFF9AB00) to Color.White
     else -> Color(0xFF1E8E3E) to Color.White
 }
 
@@ -701,7 +813,7 @@ private fun ClusterBubble(count: Int) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(40.dp)
+            .size(CLUSTER_BUBBLE_SIZE)
             .shadow(3.dp, CircleShape)
             .background(Color.White, CircleShape)
             .border(2.dp, MARKER_DARK, CircleShape)
@@ -715,15 +827,58 @@ private fun ClusterBubble(count: Int) {
     }
 }
 
+/** The map's options, behind a button like the back button: for now, grouping nearby pins. */
+@Composable
+private fun MapOptions(groupPins: Boolean, onGroupPinsChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        Surface(
+            onClick = { expanded = true },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.floating,
+            shadowElevation = FLOATING_BUTTON_ELEVATION,
+            modifier = Modifier.size(BACK_BUTTON_SIZE)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(R.drawable.layers),
+                    contentDescription = "Map options",
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("Group nearby pins") },
+                onClick = { onGroupPinsChange(!groupPins) },
+                trailingIcon = {
+                    // The whole row toggles it, so the switch itself is only for show
+                    Switch(checked = groupPins, onCheckedChange = null)
+                }
+            )
+        }
+    }
+}
+
 /** What the map is doing, when some places aren't on it. */
 @Composable
-private fun MapStatus(uiState: MapUiState, modifier: Modifier = Modifier) {
+private fun MapStatus(
+    uiState: MapUiState,
+    isOffline: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // Online with places still missing, the lookups failed: tapping the chip tries again
+    val canRetry = !uiState.isLoading && uiState.locatingCount == 0 && uiState.unlocatedCount > 0 &&
+        !isOffline
     val text = when {
         uiState.isLoading -> null
         uiState.places.isEmpty() ->
             "No linked places yet. Pick a restaurant from the suggestions when logging to see it here."
-        uiState.locatingCount > 0 -> "Finding ${places(uiState.locatingCount)}…"
-        uiState.unlocatedCount > 0 -> "${places(uiState.unlocatedCount)} can't be shown right now"
+        uiState.locatingCount > 0 -> "Locating ${places(uiState.locatingCount)}…"
+        // Short enough to fit between the buttons on a 360dp screen
+        uiState.unlocatedCount > 0 && isOffline -> "Offline · ${places(uiState.unlocatedCount)} can't load"
+        uiState.unlocatedCount > 0 -> "${places(uiState.unlocatedCount)} didn't load · "
         else -> null
     } ?: return
     // Styled like the back button beside it: same surface, shadow and height
@@ -737,10 +892,21 @@ private fun MapStatus(uiState: MapUiState, modifier: Modifier = Modifier) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
+                .then(if (canRetry) Modifier.clickable(onClickLabel = "Retry", onClick = onRetry) else Modifier)
                 .heightIn(min = BACK_BUTTON_SIZE)
                 .padding(horizontal = 18.dp, vertical = 10.dp)
         ) {
-            Text(text = text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            val shown = if (canRetry) {
+                buildAnnotatedString {
+                    append(text)
+                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)) {
+                        append("Retry")
+                    }
+                }
+            } else {
+                AnnotatedString(text)
+            }
+            Text(text = shown, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
     }
 }
@@ -821,6 +987,58 @@ private fun PlaceSheet(
     }
 }
 
+/**
+ * The visits with no location linked (typed in, not picked from Google Maps), which the map
+ * can't show: a summary, then the visits, newest first, each with its restaurant's name.
+ */
+@Composable
+private fun UnlinkedSheet(
+    visits: List<Log>,
+    onSummaryClick: () -> Unit,
+    onSummaryMeasured: (heightPx: Int) -> Unit,
+    onLogClick: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .onSizeChanged { onSummaryMeasured(it.height) }
+                .clickable(onClick = onSummaryClick)
+                .padding(start = SHEET_INSET, end = SHEET_INSET, bottom = 16.dp)
+        ) {
+            // What's missing, then why
+            Text(
+                text = "${if (visits.size == 1) "1 visit" else "${visits.size} visits"} not on the map",
+                style = MaterialTheme.typography.headlineSmall
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "No location linked",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        HorizontalDivider(
+            color = MaterialTheme.colorScheme.outlineVariant,
+            modifier = Modifier.padding(horizontal = SHEET_INSET)
+        )
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(
+                start = SHEET_INSET - ROW_INSET,
+                end = SHEET_INSET - ROW_INSET,
+                top = 8.dp,
+                bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            )
+        ) {
+            items(visits, key = { it.id }) { log ->
+                VisitRow(log = log, onClick = { onLogClick(log.id) }, showName = true)
+            }
+        }
+    }
+}
+
 /** The place's name, when the user was last there, and their habits there. */
 @Composable
 private fun PlaceSummary(place: MapPlace, modifier: Modifier = Modifier) {
@@ -867,37 +1085,46 @@ private fun PlaceSummary(place: MapPlace, modifier: Modifier = Modifier) {
 }
 
 /**
- * One visit, a card like a log in the Logs tab, on one line since the place is already known:
- * when, its tip, party size and rating, then the total.
+ * One visit, a card like a log in the Logs tab, on one line when the place is already known:
+ * when, its tip, party size and rating, then the total. With [showName], the restaurant's name
+ * goes above, when it has one.
  */
 @Composable
-private fun VisitRow(log: Log, onClick: () -> Unit) {
+private fun VisitRow(log: Log, onClick: () -> Unit, showName: Boolean = false) {
     ListCard(onClick = onClick) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 12.dp)
-        ) {
-            Text(
-                text = formatDateNumeric(log.date),
-                // Equal-width digits, so every date is the same width and the stats line up
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
-            )
-            Spacer(modifier = Modifier.width(12.dp))
-            // Weighted, so it's measured last: the total always gets its full width
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                VisitStat(R.drawable.hand_meal, "${log.tipPercent.roundToInt()}%")
-                VisitStat(R.drawable.person, "${log.partySize}")
-                VisitStat(R.drawable.star, String.format(currentLocale(), "%.1f", log.rating))
+        Column(modifier = Modifier.padding(horizontal = ROW_INSET, vertical = 12.dp)) {
+            if (showName && log.restaurantName.isNotBlank()) {
+                Text(
+                    text = log.restaurantName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
             }
-            Text(
-                text = formatMoney(log.total),
-                style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = formatDateNumeric(log.date),
+                    // Equal-width digits, so every date is the same width and the stats line up
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum")
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                // Weighted, so it's measured last: the total always gets its full width
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    VisitStat(R.drawable.hand_meal, "${log.tipPercent.roundToInt()}%")
+                    VisitStat(R.drawable.person, "${log.partySize}")
+                    VisitStat(R.drawable.star, String.format(currentLocale(), "%.1f", log.rating))
+                }
+                Text(
+                    text = formatMoney(log.total),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
         }
     }
 }
@@ -961,6 +1188,49 @@ private fun worldY(position: LatLng): Double {
 }
 
 /**
+ * The places to open on. All of them when they fit at FRAME_MIN_ZOOM or closer. Otherwise
+ * framing them all would zoom out to oceans and continents, or past the farthest the map goes,
+ * so it frames one area instead: places join an area when they're within about one such screen
+ * of another place in it. The area the phone is in wins (one with a place within a screen of
+ * [deviceLocation]); otherwise, or with none there, the area with the most visits, then the one
+ * with the latest visit. Panning or zooming out shows the rest.
+ */
+private fun openingFrame(
+    markers: List<PlaceMarker>,
+    deviceLocation: LatLng?,
+    widthDp: Float
+): List<LatLng> {
+    val positions = markers.map { it.position }
+    if (positions.size < 2) return positions
+    // How much of the world one screen shows at FRAME_MIN_ZOOM, within the edge padding
+    val screen = (widthDp - 2 * EDGE_PADDING.value) / (256 * 2.0.pow(FRAME_MIN_ZOOM))
+    if (spanX(positions) <= screen && spanY(positions) <= screen) return positions
+    fun near(a: LatLng, b: LatLng) =
+        abs(worldX(a) - worldX(b)) <= screen && abs(worldY(a) - worldY(b)) <= screen
+
+    // Areas: places linked through neighbours closer than a screen in both directions
+    val area = IntArray(markers.size) { it }
+    fun root(i: Int): Int = if (area[i] == i) i else root(area[i]).also { area[i] = it }
+    for (i in markers.indices) for (j in i + 1 until markers.size) {
+        if (near(positions[i], positions[j])) area[root(i)] = root(j)
+    }
+    val areas = markers.indices.groupBy(::root).values
+    // Areas with a place near the phone, if any
+    val here = deviceLocation?.let { location ->
+        areas.filter { members -> members.any { near(positions[it], location) } }
+    }.orEmpty()
+    val best = here.ifEmpty { areas }.maxWith(
+        compareBy<List<Int>> { members -> members.sumOf { markers[it].place.visitCount } }
+            .thenBy { members -> members.maxOf { markers[it].place.lastVisited } }
+    )
+    return best.map { positions[it] }
+}
+
+private fun spanX(positions: List<LatLng>) = positions.maxOf(::worldX) - positions.minOf(::worldX)
+
+private fun spanY(positions: List<LatLng>) = positions.maxOf(::worldY) - positions.minOf(::worldY)
+
+/**
  * A camera showing all [positions] in a [widthDp] by [heightDp] map, inset by EDGE_PADDING.
  * Null without positions.
  */
@@ -977,8 +1247,8 @@ private fun framing(positions: List<LatLng>, widthDp: Float, heightDp: Float): C
  * inset by EDGE_PADDING. Unlimited when they're all at one spot.
  */
 private fun zoomToFit(positions: List<LatLng>, widthDp: Float, heightDp: Float): Double {
-    val spanX = positions.maxOf(::worldX) - positions.minOf(::worldX)
-    val spanY = positions.maxOf(::worldY) - positions.minOf(::worldY)
+    val spanX = spanX(positions)
+    val spanY = spanY(positions)
     val usableWidth = widthDp - 2 * EDGE_PADDING.value
     val usableHeight = heightDp - 2 * EDGE_PADDING.value
     return minOf(
@@ -1007,6 +1277,9 @@ private fun zoomToSeparate(positions: List<LatLng>): Double {
 }
 
 private const val SINGLE_PLACE_ZOOM = 15f
+// The farthest out the map opens: about 800 km across on a phone, enough for a region like Ohio
+// and southern Ontario together
+private const val FRAME_MIN_ZOOM = 5.0
 private const val MAX_ZOOM = 21f
 // How close places must be on screen to group. Places left apart are more than half this apart
 // (38dp), so their 36dp circles never overlap
@@ -1018,6 +1291,8 @@ private val TAP_RADIUS = 24.dp
 private const val MIN_CLUSTER_SIZE = 2
 // Places are at 0
 private const val CLUSTER_Z_INDEX = 1f
+// Places stack by rating within 0 up to this, under groups (CLUSTER_Z_INDEX)
+private const val RATED_Z_RANGE = 0.9
 private const val SELECTED_Z_INDEX = 2f
 private val EDGE_PADDING = 64.dp
 // Roughly the land color of each map style, shown until the map is created
@@ -1036,3 +1311,5 @@ private val ROW_INSET = 8.dp
 private const val SHEET_MAX_HEIGHT_FRACTION = 0.85f
 // The back button plus its margin, so the centered status chip never runs under it
 private val STATUS_SIDE_INSET = 68.dp
+// The row of buttons along the top, below the status bar, that the map keeps places clear of
+private val TOP_CONTROLS_HEIGHT = BACK_BUTTON_SIZE + 12.dp

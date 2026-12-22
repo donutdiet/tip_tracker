@@ -30,4 +30,6 @@ object SettingsKeys {
     val CREDITS_REFILLED_ON = longPreferencesKey("match_balance_refilled_on")
     // A Quick match round closed partway, as JSON (see QuickMatchRepository)
     val QUICK_MATCH_ROUND = stringPreferencesKey("quick_match_round")
+    // Whether the map groups nearby pins into numbered bubbles; unset means it does
+    val MAP_GROUP_PINS = booleanPreferencesKey("map_group_pins")
 }
